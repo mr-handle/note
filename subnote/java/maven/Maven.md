@@ -37,15 +37,19 @@
 <profiles>
     <!-- 3.设置默认jdk -->
     <profile>
-        <id>jdk-21</id>
+        <id>jdk-27</id>
         <activation>
-            <jdk>21</jdk>
+            <jdk>27</jdk>
             <activeByDefault>true</activeByDefault>
         </activation>
         <properties>
-            <maven.compiler.source>21</maven.compiler.source>
-            <maven.compiler.target>21</maven.compiler.target>
-            <encoding>UTF-8</encoding>
+            <!-- Java 9+ 项目 -->
+            <maven.compiler.release>27</maven.compiler.release>
+            <!-- Java 9 以前项目 -->
+            <!-- <maven.compiler.source>8</maven.compiler.source> -->
+            <!-- <maven.compiler.target>8</maven.compiler.target> -->
+            <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+            <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         </properties>
     </profile>
 </profiles>
@@ -493,15 +497,19 @@ profile用来为不同环境（dev/test/prod）或不同构建场景准备不同
 
 ```xml
 <profile>
-    <id>jdk-21</id>
+    <id>jdk-27</id>
     <activation>
-        <jdk>21</jdk>
+        <jdk>27</jdk>
         <activeByDefault>true</activeByDefault>
     </activation>
     <properties>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
-        <encoding>UTF-8</encoding>
+        <!-- Java 9+ 项目 -->
+        <maven.compiler.release>27</maven.compiler.release>
+        <!-- Java 9 以前项目 -->
+        <!-- <maven.compiler.source>8</maven.compiler.source> -->
+        <!-- <maven.compiler.target>8</maven.compiler.target> -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
 </profile>
 ```
@@ -628,6 +636,14 @@ mvn spring-boot:repackage
 
 如果有在settings.xml中定义默认激活的profile，要特别注意优先级导致的属性覆盖
 
+- 此外，在官方文档的插件的属性那里，以encoding属性为例
+    - 如果有User Property，如`User Property: encoding`则
+        - 可以在properties里定义`<encoding>UTF-8</encoding>`
+        - 可以在命令行定义`mvn compile -Dencoding=UTF-8`
+        - 可以在插件configuration标签里定义`<encoding>UTF-8</encoding>`
+    - 如果无User Property，则
+        - 只能在插件configuration标签里定义`<encoding>UTF-8</encoding>`
+
 ```xml
 <properties>
     <!-- 这几个属性是maven自带的，不是spring-boot-starter-parent继承而来的 -->
@@ -642,7 +658,7 @@ mvn spring-boot:repackage
 ```
 
 ```xml
-<dependency>
+<plugin>
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-compiler-plugin</artifactId>
     <!-- 显式声明插件版本 -->
@@ -665,7 +681,7 @@ mvn spring-boot:repackage
             </path>
         </annotationProcessorPaths>
     </configuration>
-</dependency>
+</plugin>
 ```
 
 ### maven-surefire-plugin
@@ -1178,7 +1194,7 @@ mvn clean package -DskipTests=true
 - 2.插件方式
 
 ```xml
-<dependency>
+<plugin>
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-compiler-plugin</artifactId>
     <version>3.16.0</version>
@@ -1186,7 +1202,7 @@ mvn clean package -DskipTests=true
         <!-- 跳过测试编译 -->
         <skip>true</skip>
     </configuration>
-</dependency>
+</plugin>
 <plugin>
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-surefire-plugin</artifactId>
