@@ -448,9 +448,8 @@ POM: Project Object Model，项目对象模型
     <!-- Java 9+ 项目 -->
     <maven.compiler.release>27</maven.compiler.release>
     <!-- Java 9 以前项目 -->
-    <!-- <maven.compiler.source>27</maven.compiler.source> -->
-    <!-- <maven.compiler.target>27</maven.compiler.target> -->
-    <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
+    <!-- <maven.compiler.source>8</maven.compiler.source> -->
+    <!-- <maven.compiler.target>8</maven.compiler.target> -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 </properties>
@@ -619,7 +618,28 @@ mvn spring-boot:repackage
 
 ### maven-compiler-plugin
 
-为了确保构建的‌确定性‌和‌可重复性，从 Maven 3.5.0 开始，显式声明插件版本已成为最佳实践和强制规范
+不同版本的maven，其默认的maven-compiler-plugin版本也不一样
+
+为了确保构建的‌确定性‌和‌可重复性，从 Maven 3.5.0 开始，显式声明maven-compiler-plugin插件版本已成为最佳实践和强制规范
+
+以下几个属性可以在properties中定义，并且建议在properties中定义（除了maven-compiler-plugin，可能别的maven插件也读取这些属性，这样可以全局生效）
+
+要注意项目pom中的properties定义的属性的优先级是低于profile中定义的properties的属性的
+
+如果有在settings.xml中定义默认激活的profile，要特别注意优先级导致的属性覆盖
+
+```xml
+<properties>
+    <!-- 这几个属性是maven自带的，不是spring-boot-starter-parent继承而来的 -->
+    <!-- Java 9+ 项目 -->
+    <maven.compiler.release>27</maven.compiler.release>
+    <!-- Java 9 以前项目 -->
+    <!-- <maven.compiler.source>8</maven.compiler.source> -->
+    <!-- <maven.compiler.target>8</maven.compiler.target> -->
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+</properties>
+```
 
 ```xml
 <dependency>
@@ -628,8 +648,13 @@ mvn spring-boot:repackage
     <!-- 显式声明插件版本 -->
     <version>3.16.0</version>
     <configuration>
-        <!-- 不知道为什么maven.compiler.release失效，必须在这里设置覆盖父项目的设置才行 -->
-        <release>27</release>
+        <!-- 不建议直接在这里设置source、target、release和encoding，会覆盖maven.compiler.release和project.build.sourceEncoding的设置 -->
+        <!-- Java 9+ 项目 -->
+        <!-- <release>27</release> -->
+        <!-- Java 9 以前项目 -->
+        <!-- <source>8</source> -->
+        <!-- <target>8</target> -->
+        <!-- <encoding>UTF-8</encoding> -->
         <!-- 跳过测试编译 -->
         <skip>true</skip>
         <annotationProcessorPaths>
@@ -935,7 +960,6 @@ java -XX:AOTCache=${package.name}.aot -Dprism.order=sw -jar ${package.name}.jar
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-compiler-plugin</artifactId>
     <configuration>
-        <!-- 不知道为什么maven.compiler.release失效，必须在这里设置覆盖父项目的设置才行 -->
         <release>26</release>
         <!-- 跳过测试编译 -->
         <skip>true</skip>
@@ -1061,7 +1085,6 @@ java -XX:AOTCache=${package.name}.aot -Dprism.order=sw -jar ${package.name}.jar
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-compiler-plugin</artifactId>
     <configuration>
-        <!-- 不知道为什么maven.compiler.release失效，必须在这里设置覆盖父项目的设置才行 -->
         <release>26</release>
         <!-- 跳过测试编译 -->
         <skip>true</skip>
