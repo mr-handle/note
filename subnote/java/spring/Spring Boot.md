@@ -1446,6 +1446,79 @@ class MyCustomFormat implements StructuredLogFormatter<ILoggingEvent> {
 </appender>
 ```
 
+## 任务执行与调度
+
+在上下文没有Executor组件时，Spring Boot自动装配一个 AsyncTaskExecutor
+
+如果启用了虚拟线程，则自动装配的是 SimpleAsyncTaskExecutor
+
+否则，它将是一个具有合理默认值的 ThreadToolTaskExecutor
+
+- 自动装配的AsyncTaskExecutor使用在以下地方（除非定义了 Executor ）
+    - 使用 @EnableAsync的任务（除非定义了 AsyncConfigurer组件）
+    - 在Spring中，为GraphQL处理控制器方法的Callable返回值
+    - 在 Spring MVC中，处理异步请求
+    - 支持在 Spring WebFlux 中阻止执行
+    - 适用于 Spring WebSocket 中的入站和外接消息频道
+    - 基于JPA仓库的引导模式,执行JPA的Bootstrap执行器
+    - 用于在 ApplicationContext 中对 bean 进行后台初始化的 Bootstrap 执行器
+
+- 如果自己定义了Executor，将会用于常规任务执行(通过 @EnableAsync)
+
+```java
+@Configuration(proxyBeanMethods = false)
+public class MyTaskExecutorConfiguration {
+
+    // 将组件名设置为applicationTaskExecutor
+    // 则也会用于Spring MVC, Spring WebFlux, Spring GraphQL, Spring WebSocket, JPA, and background initialization
+    @Bean("applicationTaskExecutor")
+    SimpleAsyncTaskExecutor applicationTaskExecutor() {
+        return new SimpleAsyncTaskExecutor("app-");
+    }
+}
+```
+
+如果没有@Primary注解的自定义Executor
+
+或者没有名称为taskExecutor的类型为 Executor 或 AsyncConfigurer 的组件在上下文中
+
+applicationTaskExecutor也会用于常规任务执行
+
+```java
+@Configuration(proxyBeanMethods = false)
+public class MyTaskExecutorConfiguration {
+    // 用于Spring MVC, Spring WebFlux, Spring WebSocket and JPA
+    @Bean("applicationTaskExecutor")
+    SimpleAsyncTaskExecutor applicationTaskExecutor() {
+        return new SimpleAsyncTaskExecutor("app-");
+    }
+
+    // 用于常规任务执行（通过@EnableAsync ）
+    @Bean("taskExecutor")
+    ThreadPoolTaskExecutor taskExecutor() {
+        ThreadPoolTaskExecutor threadPoolTaskExecutor = new ThreadPoolTaskExecutor();
+        threadPoolTaskExecutor.setThreadNamePrefix("async-");
+        return threadPoolTaskExecutor;
+    }
+}
+```
+
+自动装配的ThreadPoolTaskExecutorBuilder或SimpleAsyncTaskExecutorBuilder
+
+可以让你很容易就创建AsyncTaskExecutor类型的实例（复制的是自动装配的默认配置）
+
+```java
+@Configuration(proxyBeanMethods = false)
+public class MyTaskExecutorConfiguration {
+    @Bean
+    SimpleAsyncTaskExecutor taskExecutor(SimpleAsyncTaskExecutorBuilder builder) {
+        return builder.build();
+    }
+}
+```
+
+如果启用了虚拟线程，SimpleAsyncTaskExecutorBuilder 和 SimpleAsyncTaskSchedulerBuilder 组件会被自动装配
+
 ## 打包
 
 - spring boot原文：

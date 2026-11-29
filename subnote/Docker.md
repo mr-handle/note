@@ -78,6 +78,11 @@ sudo apt update
 - 安装
 
 ```sh
+# docker-ce Docker Engine Community Server
+# docker-ce-cli Docker Engine Community Client
+# containerd.io 容器运行时
+# docker-buildx-plugin 插件
+# docker-compose-plugin 插件
 sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 # 安装后一般docker会自己启动，查看命令
@@ -144,6 +149,9 @@ sudo systemctl enable docker
 ```sh
 # docker版本
 docker version
+
+# docker compose 版本
+docker compose version
 
 # docker概要信息
 docker info
@@ -769,7 +777,9 @@ ENTRYPOINT ["命令", "参数1", "参数2"...]
 ENTRYPOINT ["bash", "-c", "/../*.sh && tail -f /dev/null"]
 ```
 
-ENTRYPOINT可以和CMD一起使用，一般时变参才会使用CMD，这里的CMD等于是在给ENTRYPOINT传参。当指定了ENTRYPOINT后，CMD的含义旧发生了变化，不再是直接运行其命令而是将CMD的内容作为参数传递给ENTRYPOING指令，二者组合变成`<ENTRYPOINT> "<CMD>"`
+ENTRYPOINT可以和CMD一起使用，一般时变参才会使用CMD，这里的CMD等于是在给ENTRYPOINT传参
+
+当指定了ENTRYPOINT后，CMD的含义就发生了变化，不再是直接运行其命令而是将CMD的内容作为参数传递给ENTRYPOING指令，二者组合变成`<ENTRYPOINT> "<CMD>"`
 
 假设Dockerfile：
 
