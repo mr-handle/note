@@ -78,7 +78,7 @@ deepseek信息落后
 
 ## comfyui
 
-记得在实例设置中设置->`Startup Args`-> `Startup Arguments`设置为：`--enable-manager --reserve-vram 2 --lowvram --bf16-vae`
+记得在实例设置中设置->`Startup Args`-> `Startup Arguments`设置为：`--enable-manager --reserve-vram 2 --lowvram --bf16-vae --cache-none`
 
 否则在文生图时，第一次运行可以正常生成，什么都没改第二次运行就开始生成纯黑图片或者其它乱七八糟的图片了
 

@@ -394,7 +394,7 @@ kubernetes的可视化管理工具
 
 如果是k3s的话至少要有一个master节点和一个worker节点
 
-笔者现成的配置文件：[poratiner.yaml](/file/kubernetes/portainer.yaml)
+笔者现成的配置文件：[poratiner.yaml](config/portainer.yaml)
 
 ```sh
 # -n：指定命名空间

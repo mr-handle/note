@@ -12,7 +12,7 @@ key命名：`表名:列名:主键名:主键值`
 
 ### 修改配置
 
-- redis7.4配置文件：[redis.conf](/file/redis/redis.conf)，其它版本可以去源码仓库那里下载
+- redis7.4配置文件：[redis.conf](config/redis.conf)，其它版本可以去源码仓库那里下载
 
 ```conf
 # "bind 127.0.0.1 -::1"表示只能本机访问

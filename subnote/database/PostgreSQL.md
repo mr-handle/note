@@ -70,6 +70,14 @@ nat网络，需要配置virtualbox端口映射，如5432:5432，则直接用127.
 
 假设pgadmin4也是docker版本的并且和数据库在同一个虚拟系统上，则连接时直接用虚拟系统的ip+数据库端口连接
 
+## pg的层级结构
+
+pg的逻辑结构从大到小依次为：实例>数据库>模式（Schema）>表>行和列
+
+默认所有表都放在public模式下
+
+可以创建myuser模式放用户表，myorder模式放订单表，从而实现逻辑上的分组和权限控制
+
 ## pg控制台命令
 
 |快捷键|功能|
@@ -150,7 +158,7 @@ select * from pg_roles;
 select * from pg_user;
 ```
 
-## 创建数据库
+## 数据库操作
 
 ```sql
 -- 当自定义的名字和关键字冲突时需加上英文双引号
@@ -158,7 +166,22 @@ create database "order";
 comment on database "order" is '订单数据库'; 
 ```
 
-## 创建表
+## 模式操作
+
+```sql
+create schema if not exists myorder;
+
+-- 模式为空时才能删除
+drop schema if exists myorder;
+```
+
+## 表操作
+
+对于表操作，默认操作public模式下的表，可以直接写表名
+
+如果要在其它模式下操作表，要写成"模式名.表名"
+
+### 创建表
 
 ```sql
 create table account (
@@ -189,6 +212,36 @@ comment on column account.creation_time is '创建时间';
 comment on column account.modification_time is '修改时间';
 comment on column account.version is '修改版本';
 comment on column account.deleted is '是否已逻辑删除';
+```
+
+### 表的继承
+
+这是pg的功能
+
+```sql
+-- 父表
+create table t_father(
+    id bigint,
+    creator bigint,
+    modifier bigint,
+    -- timestamptz在Java8中用OffsetDateTime对应
+    creation_time timestamptz,
+    modification_time timestamptz,
+    version integer not null default 1,
+    es_delete boolean not null default false
+);
+-- 子表，继承父表字段，并增加自己的字段
+create table t_son(
+    name varchar(32)
+) inherits (t_father);
+```
+
+### 插入数据并立刻返回指定字段
+
+```sql
+insert into account(name,gender,...)
+values ('handle', 1,...)
+returning id, creation_time;
 ```
 
 ## pgadmin4

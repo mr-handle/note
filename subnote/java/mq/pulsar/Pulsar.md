@@ -28,9 +28,9 @@ cd your-pulsar-home/bin
 
 ### 数据库配置（可选，数据量大时使用）
 
-- 创建数据库和表：[postgresql-schema.sql](/file/pulsar-manager/postgresql-schema.sql)
+- 创建数据库和表：[postgresql-schema.sql](pulsar-manager/postgresql-schema.sql)
 
-- 修改配置文件:[application.properties](/file/pulsar-manager/application.properties)
+- 修改配置文件:[application.properties](pulsar-manager/application.properties)
 
 ```properties
 # 默认内置数据库的连接串要注释掉，url直接写postgresql数据库容器名（不写端口也可以）

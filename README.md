@@ -44,14 +44,14 @@
 - 数据库
     - [MySQL笔记](/subnote/database/mysql/MySQL.md "点击链接查看MySQL笔记")
     - [PostgreSQL笔记](/subnote/database/PostgreSQL.md "点击链接查看PostgreSQL笔记")
-    - [Redis笔记](/subnote/database/Redis.md "点击链接查看Redis笔记")
+    - [Redis笔记](/subnote/database/redis/Redis.md "点击链接查看Redis笔记")
     - [Oracle笔记](/subnote/database/Oracle.md "点击链接查看Oracle笔记")
     - [SQL Server笔记](/subnote/database/SQL%20Server.md "点击链接查看SQL Server笔记")
     - [Elasticsearch笔记](/subnote/database/Elasticsearch.md "点击链接查看Elasticsearch笔记")
 - 运维
     - [Nginx笔记](/subnote/nginx/Nginx.md "点击链接查看Nginx笔记")
     - [Docker笔记](/subnote/Docker.md "点击链接查看Docker笔记")
-    - [Kubernetes笔记](/subnote/Kubernetes.md "点击链接查看Kubernetes笔记")
+    - [Kubernetes笔记](/subnote/kubernetes/Kubernetes.md "点击链接查看Kubernetes笔记")
 - IDE
     - [IDE笔记](/subnote/ide/IDE.md "点击链接查看IDE笔记")
 - 操作系统
