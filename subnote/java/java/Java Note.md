@@ -814,6 +814,7 @@ for (String item : list) {
     System.out.println("filename: " + item);
 }
 
+// 列出所有文件和子目录,但不包括子目录下的文件和目录
 // 遍历文件
 File[] files = file.listFiles();
 for (File item : files) {
@@ -942,7 +943,26 @@ String string = """
             """;
 ```
 
-##### intern方法
+##### String实例方法
+
+###### split
+
+```java
+String string = "";
+// 就算string为空串，split后的数组也会有一个元素（string本身，即空串）
+String[] array = string.split(";");
+// 1
+System.out.println(array.length);
+
+
+String string = "a,b,c,,,,";
+// ","之间为空时会被过滤掉，split后不会包含在数组中
+String[] array = string.split(",");
+// 3
+System.out.println(array.length);
+```
+
+###### intern
 
 - jdk1.7起，方法的功能是：尝试将这个字符串对象放入字符串常量池
     - 如果字符串常量池中已经有了，则不会再放入，返回已有的字符串常量池中的对象的地址
@@ -1197,8 +1217,13 @@ public void function(ArrayList<Integer> list) {}
 - 生成List
 
 ```java
-// List.of生成
+// List.of 生成
+// 不支持修改数组
 List<Integer> list = List.of(1, 2, 3);
+
+// Arrays.asList 生成
+// 不支持修改数组
+List<Integer> list = Arrays.asList(1, 2, 3);
 
 // Stream.of生成
 List<Integer> list = Stream.of(1, 2, 3).toList();
@@ -1210,6 +1235,15 @@ List<Integer> list = IntStream.rangeClosed(1, 3).boxed().toList();
 List<Integer> list = Stream.iterate(0, n -> n + 1)
     .limit(3)
     .collect(Collectors.toList());
+```
+
+- 遍历List
+
+```java
+List<Integer> list=Arrays.asList(1, 2, 3);
+for (Iterator<Integer> iterator=list.iterator(); iterator.hasNext();) {
+    System.out.println(iterator.next());
+}
 ```
 
 - 删除列表元素
@@ -1297,6 +1331,35 @@ System.out.println(hashMap);
 ```
 
 #### HashMap
+
+- Map的定义和存取
+
+```java
+Map<Integer, String> map=new HashMap<>();
+map.put(1, "张三");
+map.put(2, "李四");
+map.put(3, "王五");
+System.out.println(map.get(3));
+```
+
+- Map的遍历
+
+```java
+Map<Integer, String> map=new HashMap<>();
+map.put(1, "张三");
+map.put(2, "李四");
+map.put(3, "王五");
+
+// 遍历key集
+for (Integer key : map.keySet()) {
+    System.out.println(map.get(key));
+}
+
+// 遍历entry集
+for (Map.Entry<Integer, String> entry: map.entrySet()) {
+    System.out.println(entry.getKey()+"-"+entry.getValue());
+}
+```
 
 HashMap的结构简单理解为数组+链表/红黑树
 
@@ -1497,6 +1560,23 @@ System.out.println(sortNames);
 ```
 
 #### HashSet
+
+```java
+Set<String> set=new HashSet<>();
+set.add("a");
+set.add("b");
+set.add("c");
+
+// contains方法
+System.out.println(set.contains("a"));
+
+// remove方法
+set.remove("b");
+
+for (String item : set) {
+    System.out.println(item);
+}
+```
 
 下面简单分析一下HashSet源码中的关键字段和方法
 
@@ -3887,10 +3967,12 @@ public class BaseException extends RuntimeException {
 - 如果是其他字符，先转换为UTF-8编码，然后对每个字节以%XX表示
 
 ```java
+// 编码
 String encoded = URLEncoder.encode("中文!", StandardCharsets.UTF_8);
 // %E4%B8%AD%E6%96%87%21
 System.out.println(encoded);
 
+// 解码
 String decoded = URLDecoder.decode(encoded, StandardCharsets.UTF_8);
 // 中文!
 System.out.println(decoded);
@@ -3900,7 +3982,9 @@ System.out.println(decoded);
 
 - URL编码是对字符进行编码，表示成%XX的形式，而Base64编码是对二进制数据(在Java中相当于byte[])进行编码，表示成文本格式
 
-- 相较于二进制数据转成16进制得到的字符串，转成Base64编码得到的字符串的长度更短，占用更少的存储
+- Base64编码的缺点是传输效率会降低，因为它把原始数据的长度增加了1/3
+
+- 但是相较于二进制数据转成16进制得到的字符串，转成Base64编码得到的字符串的长度更短，占用更少的存储
 
 ```java
 byte[] input = new byte[] { -28, -72, -83 };
@@ -3924,6 +4008,41 @@ String b64encoded = Base64.getUrlEncoder().encodeToString(input);
 System.out.println(b64encoded);
 
 byte[] output = Base64.getUrlDecoder().decode(b64encoded);
+// [1, 2, 127, 0]
+System.out.println(Arrays.toString(output));
+```
+
+###### commons-codec 库
+
+```xml
+<dependency>
+    <groupId>commons-codec</groupId>
+    <artifactId>commons-codec</artifactId>
+    <version>1.14</version>
+</dependency>
+```
+
+- Base64编解码
+
+```java
+byte[] input = new byte[]{(byte) 0xe4, (byte) 0xb8, (byte) 0xad};
+String base64encoded = Base64.encodeBase64String(input);
+// 5Lit
+System.out.println(base64encoded);
+
+byte[] output = Base64.decodeBase64("5Lit");
+// [-28, -72, -83]
+System.out.println(Arrays.toString(output));
+```
+
+- BaseURL编解码
+
+```java
+byte[] input = new byte[]{0x01, 0x02, 0x7f, 0x00};
+String base64encoded = Base64.encodeBase64URLSafeString(input);
+System.out.println(base64encoded);
+
+byte[] output = Base64.decodeBase64(base64encoded);
 // [1, 2, 127, 0]
 System.out.println(Arrays.toString(output));
 ```
@@ -10170,6 +10289,21 @@ public static void main(String[] args) {
 ```
 
 ## 算法篇
+
+### 输出a-zA-Z
+
+```java
+@Test
+public void test1() {
+    StringBuilder stringBuilder = new StringBuilder();
+    for (int i = 'a'; 'a' <= i && i <= 'z'; i++) {
+        stringBuilder.append((char) i);
+    }
+    stringBuilder.append(stringBuilder.toString()
+                                        .toUpperCase());
+    System.out.println(stringBuilder);
+}
+```
 
 ## 踩坑记录
 
