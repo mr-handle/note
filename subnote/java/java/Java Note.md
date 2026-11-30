@@ -1340,6 +1340,31 @@ map.put(1, "张三");
 map.put(2, "李四");
 map.put(3, "王五");
 System.out.println(map.get(3));
+
+// 外层 {}：创建了一个继承自 HashMap 的‌匿名内部类‌
+// 内层 {}：是该匿名类的‌实例初始化块‌，在对象创建时立即执行，其中调用了 put 方法
+// 不推荐这种写法
+Map<String, String> map1 = new HashMap<>() {{
+    put("name", "张三");
+    put("age", "25");
+    put("city", "北京");
+}};
+System.out.println(map1);
+
+// Java 9+ 推荐用 Map.of() 或 Map.ofEntries()
+// 适用于 10 个以内的键值对
+Map<String, String> map = Map.of(
+    "name", "张三",
+    "age", "25",
+    "city", "北京"
+);
+
+// 适用于超过 10 个键值对，或者需要更清晰的格式
+Map<String, String> map2 = Map.ofEntries(
+    Map.entry("name", "张三"),
+    Map.entry("age", "25"),
+    Map.entry("city", "北京")
+);
 ```
 
 - Map的遍历
