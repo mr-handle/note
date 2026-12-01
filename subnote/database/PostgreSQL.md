@@ -244,6 +244,26 @@ values ('handle', 1,...)
 returning id, creation_time;
 ```
 
+### 查询操作
+
+```sql
+-- 模糊查询忽略大小写
+select * from my_table where name ilike 'handle%';
+
+-- 查找tags中包含文档的所有记录
+select * from my_table where '文档' = any(tags);
+
+-- 查找tags中同时包含素材和封面的记录（@>是包含操作符）
+select * from my_table where tags @> Array['素材','封面'];
+
+-- 查找tags中包含PDF或视频的记录（&&是重叠操作符）
+select * from my_table where tags && Array['PDF','视频'];
+
+-- 分页
+select * from my_table limit 2;
+select * from my_table limit 2 offset 0;
+```
+
 ## pgadmin4
 
 - 获取镜像

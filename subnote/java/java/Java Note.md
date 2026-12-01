@@ -930,7 +930,8 @@ Assertions.assertEquals(2, Character.BYTES);
 java15开始，可以使用String的文本块写法
 
 ```java
-// \ : 表示行尾不引入换行符
+// 如果分多行写，最左边的行的第一个字符所在列是文本块的第0列
+// \：表示行尾不引入换行符
 // \s：表示单个空格
 
 // 输出：
@@ -4074,6 +4075,12 @@ System.out.println(Arrays.toString(output));
 
 #### 哈希算法
 
+- 哈希算法最重要的特点就是：
+    - 相同的输入一定得到相同的输出
+    - 不同的输入大概率得到不同的输出
+    - 哈希算法的目的就是为了验证原始数据是否被篡改
+    - 常用的哈希算法有： MD5、RipeMD160、SHA-1、SHA-256、SHA-512
+
 - 用途
     - 1.校验下载文件是否已被篡改
     - 2.存储用户口令的哈希
@@ -4085,8 +4092,18 @@ MessageDigest md = MessageDigest.getInstance("SHA-512");
 md.update("Hello World".getBytes(StandardCharsets.UTF_8));
 // 3.获取摘要
 byte[] result = md.digest();
+
+// 把摘要转换为十六进制的字符串，写法1
 // 字符串长度128: 2c74fd17edafd80e8447b0d46741ee243b7eb74dd2149a0ab1b9246fb30382f27e853d8585719e0e67cbda0daa8f51671064615d645ae27acb15bfb1447f459b
 System.out.println(HexFormat.of().formatHex(result));
+
+// 把摘要转换为十六进制的字符串，写法2
+// HelloWorld的MD5是68e109f0f40ca72a15e05cc22786f8e6
+// new BigInteger(1, result) 第一个参数是正负标识符
+// 对于哈希值来说，它是随机字节序列，没有数学上的“负号”概念，但通常被视为巨大的正整数
+// 因此一般设置为1
+// toString(16)转换为十六进制的字符串
+System.out.println(new BigInteger(1, result).toString(16));
 ```
 
 #### BouncyCastle库
@@ -4101,6 +4118,7 @@ Java标准库提供了一系列常用的哈希算法，如果还不满足，Boun
 
 ```java
 // 1.注册BouncyCastle
+// 使用第三方算法前需要通过Security.addProvider()注册
 Security.addProvider(new BouncyCastleProvider());
 // 2.使用哈希算法RipeMD160，创建一个MessageDigest实例
 MessageDigest md = MessageDigest.getInstance("RipeMD160");
@@ -4122,9 +4140,9 @@ System.out.println(HexFormat.of().formatHex(result));
 
 - Hmac本质上就是把密钥混入摘要的算法。验证此哈希时，除了原始的输入数据，还要提供密钥
 
-- 保证安全，通过Java标准库的KeyGenerator生成一个安全的随机的密钥
+- 为了保证安全，通过Java标准库的KeyGenerator生成一个安全的随机的密钥
 
-- 工具类：[HmacUtils](/java/HmacUtils.java)
+- 工具类：[HmacUtils](javaFile/HmacUtil.java)
 
 ```java
 // 生成密钥和哈希
@@ -4133,6 +4151,80 @@ HmacUtils.EncryptionBO encryptionBO = HmacUtils.getEncryptionBO("hello world");
 // 核实输入是否正确
 boolean b = HmacUtils.verifyInput(encryptionBO.getSecretKey(), "hello world", encryptionBO.getHash());
 System.out.println(b);
+```
+
+- 例子
+
+```java
+// Hmac算法就是一种基于密钥的消息认证码算法
+// Hmac算法总是和某种哈希算法配合起来用的。
+// 例如，我们使用MD5算法，对应的就是HmacMD5算法，它相当于“加盐”的MD5
+// 为了保证安全，我们不会自己指定key，而是通过Java标准库的KeyGenerator生成一个安全的随机的key
+@Test
+public void test3() throws NoSuchAlgorithmException, InvalidKeyException {
+
+    // 通过HmacMD5 获取KeyGenerator实例
+    KeyGenerator keyGenerator = KeyGenerator.getInstance("HmacMD5");
+
+    // 通过KeyGenerator 创建 SecretKey 实例
+    SecretKey secretKey = keyGenerator.generateKey();
+
+    // 打印随机生成的key
+    byte[] encoded = secretKey.getEncoded();
+
+    // byte[] 转为16进制字符串
+    System.out.println(new BigInteger(1, encoded).toString(16));
+
+    // 通过HmacMD5 获取Mac 实例
+    Mac mac = Mac.getInstance("HmacMD5");
+
+    // 用SecretKey 实例初始化Mac 实例
+    mac.init(secretKey);
+
+    // 对Mac实例反复调用update(byte[])输入数据
+    mac.update("HelloWorld".getBytes(StandardCharsets.UTF_8));
+
+    // 调用Mac实例的doFinal()获取最终的哈希值
+    byte[] result = mac.doFinal();
+
+    // byte[] 转为16进制字符串
+    System.out.println(Hex.encodeHexString(result));
+}
+
+/**
+ * 有了Hmac计算的哈希和SecretKey，我们想要验证怎么办？
+ * 这时，SecretKey不能从KeyGenerator生成，
+ * 而是从存储在数据库的SecretKey的16进制形式字符串转换成一个byte[]数组恢复
+ */
+@Test
+public void test4()
+        throws NoSuchAlgorithmException, InvalidKeyException, DecoderException, DecoderException, DecoderException {
+
+    // 模拟从数据库读16进制 SecretKey
+    String salt =
+            "5b286485f021dcf6df9c46c647d364e8cf080ae14a3b0806ba614a3d1867f57af324127715d07ffae28a6e7b32ae245481964698f8b7bd7f6e2f83bd395dd6e9";
+
+    // 16进制字符串 转 byte[]
+    byte[] hkey = Hex.decodeHex(salt);
+
+    // 恢复成SecretKey
+    SecretKey secretKey = new SecretKeySpec(hkey, "HmacMD5");
+
+    // 通过HmacMD5 获取Mac 实例
+    Mac mac = Mac.getInstance("HmacMD5");
+
+    // 用SecretKey 实例初始化Mac 实例
+    mac.init(secretKey);
+
+    // 对Mac实例反复调用update(byte[])输入数据
+    mac.update("HelloWorld".getBytes(StandardCharsets.UTF_8));
+
+    // 调用Mac实例的doFinal()获取最终的哈希值
+    byte[] result = mac.doFinal();
+
+    // 模拟验证用户输入的密码最终生成的MD5 与数据库的MD5 比较，如果相等则登录通过
+    System.out.println(("73d8816e41c01b7a834b06d351bd24f5").equals(new BigInteger(1, result).toString(16)));
+}
 ```
 
 #### 对称加密算法
@@ -4360,7 +4452,7 @@ openssl pkcs12 -export -in server.crt -inkey server.key -out keystore.p12 -name 
 
 - 使用数字证书
 
-[CertificateUtil](/java/CertificateUtil.java)
+[CertificateUtil](javaFile/CertificateUtil.java)
 
 ```java
 @Test

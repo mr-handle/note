@@ -15,6 +15,7 @@
 - 参考Gradle支持的jdk版本，需要先安装jdk并配置好
 
 - 下载完整版（包含了文档和源码）
+    - 如果下载的不是完整版，如果gradle用idea打开，可能是为了代码提示，idea还会下载gradle的源码包，慢得很
 
 ### 修改maven下载源
 
@@ -99,7 +100,7 @@ allprojects {
 - `GRADLE_USER_HOME`
     - gradle的本地仓库路径和gradle wrapper的缓存路径、缓存的路径
     - 下载的依赖会存放在`GRADLE_USER_HOME/caches/modules-2/files-2.1`目录下
-    - 除了依赖目录还有别的目录，建议不要指定为maven的repository路径，避免目录混乱
+    - 除了依赖目录还有别的目录，千万不要指定为maven的repository路径，避免目录混乱
 - `M2_HOME`，maven家目录，gradle默认会查找`~/.m2/repository`作为maven本地仓库路径，修改了maven本地仓库路径的话才需要定义
 
 - 配置Path：`GRADLE_HOME\bin`
@@ -128,9 +129,17 @@ cd my-project
 gradle init
 ```
 
-因为gradle的版本兼容性很差，项目默认是用wrapper的，还会根据wrapper的设置从网络再下载一个gradle，并且下载速度很慢
+因为gradle的版本兼容性很差，项目默认是用wrapper的，并且官方也推荐用wrapper
 
-因此个人建议直接把之前下载的gradle放到`GRADLE_USER_HOME//wrapper/dists`下
+当执行`./gradlew 任务名`时，gradle会根据gradle-wrapper.properties的设置从网络下载一个特定版本的gradle
+
+如果下载失败，由于已经生成了一个特定的下载目录（$HOME$/.gradle/wrapper/dists/gradle-版本-bin/哈希码）
+
+可以把该目录下的xxx.part文件删了，然后把本地下载好的gradle压缩包（gradle-版本-bin.zip）复制到该目录下，它会自动解压的
+
+如果有初始化脚本，记得也将init.gradle(.kts)复制到gradle-wrapper对应的gradle发行版里面
+
+这样一来，只要本地的gradle和gradle-wrapper的gradle版本一样，无论使用`gradle 任务名`还是`./gradlew 任务名`都是可以的
 
 然后用idea打开该项目
 
@@ -149,7 +158,18 @@ gradle init
     - gradle，封装包装器文件夹
         - wrapper
             - gradle-wrapper.jar
+                - 这是一个包含Gradle Wrapper代码的小JAR文件
+                - 如果没有安装Gradle，它负责为项目下载并安装正确版本的Gradle
             - gradle-wrapper.properties
+                - 这个文件包含Gradle Wrapper的配置属性
+                - 比如发行版URL（从哪里下载Gradle）和发行版类型（ZIP或TARBALL）
+    - gradlew，包装器在非Windows系统的启动脚本
+        - 这是一个shell脚本（基于unix的系统）
+        - 它作为gradle-wrapper.jar的包装器
+        - 它用于在基于unix的系统上执行Gradle任务，而无需手动安装Gradle
+    - gradlew.bat，包装器在Windows系统的启动脚本
+        - 这是一个批处理脚本（Windows）
+        - 与gradlew的目的相同，但在Windows系统上使用
     - src
         - main
             - java
@@ -161,10 +181,21 @@ gradle init
         - test
             - java
             - resources
-    - gradlew，包装器在非Windows系统的启动脚本
-    - gradlew.bat，包装器在Windows系统的启动脚本
     - build.gradle，构建脚本，类似maven的pom.xml
     - settings.gradle，配置文件，定义项目和子项目名称信息，一个项目只能有一个此文件（子项目是没有这个文件的）
+
+注意，不要去改动gradle-wrapper.jar、gradle-wrapper.properties、gradlew、gradlew.bat这几个文件
+
+```sh
+# 如果不小心删除了gradle-wrapper相关文件（gradle-wrapper.jar、gradle-wrapper.properties、gradlew、gradlew.bat）
+# 可以执行下面的命令重新生成（前提是本地已经安装有gradle）
+# :wrapper 冒号表示根项目，即在根项目执行wrapper任务
+# 由于执行gradle任务大多情况下本就在根项目，因此是可以将冒号去掉的
+gradle :wrapper
+
+# 更新gradle-wrapper的gradle版本
+./gradlew :wrapper --gradle-version 7.2
+```
 
 注意，build.gradle(.kts)和settings.gradle(.kts) 不要把它当成一个单纯的kotlin脚本文件，它是一个配置文件！
 
@@ -199,6 +230,12 @@ gradle clean
 
 # 查看可用的命令
 gradle task
+
+# 查看gradle daemon运行状态
+gradle --status
+
+# 停止gradle daemon运行
+gradle --stop
 ```
 
 - 其它命令

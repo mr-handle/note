@@ -1519,6 +1519,153 @@ public class MyTaskExecutorConfiguration {
 
 如果启用了虚拟线程，SimpleAsyncTaskExecutorBuilder 和 SimpleAsyncTaskSchedulerBuilder 组件会被自动装配
 
+## 创建自己的自动装配
+
+实现自动装配的类用@AutoConfiguration注解
+
+@AutoConfiguration是@Configuration元注解
+
+此外@Conditional注解用来约束自动装配何时应用
+
+### 条件注解
+
+#### 类条件注解
+
+@ConditionalOnClass和@ConditionalOnMissingClass允许根据特定类的存在与否来包含@Configuration类
+
+```java
+@AutoConfiguration
+// Some conditions ...
+public final class MyAutoConfiguration {
+    // Auto-configured beans ...
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(SomeService.class)
+    static class SomeServiceConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        SomeService someService() {
+            return new SomeService();
+        }
+    }
+}
+```
+
+#### Bean条件注解
+
+@ConditionalOnBean和@ConditionalOnMissingBean允许根据特定bean的存在与否来包含bean
+
+```java
+@AutoConfiguration
+public final class MyAutoConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    SomeService someService() {
+        return new SomeService();
+    }
+}
+```
+
+#### 属性条件注解
+
+@ConditionalOnProperty 允许根据特定Spring环境属性存在与否来包含某个配置
+
+@ConditionalOnBooleanProperty 专门用于布尔属性
+
+#### 资源条件注解
+
+@ConditionalOnResource允许根据特定资源存在与否来包含某个配置
+
+可以用平时的Spring资源写法来指定某个资源，如：`file:/home/user/test.dat`
+
+#### Web应用条件注解
+
+@ConditionalOnWebApplication和@ConditionalOnNotWebApplication允许根据是否为web应用来包含特定配置
+
+基于servlet的web应用，使用 WebApplicationContext，定义了session作用域，或有一个ConfigurableWebEnvironment
+
+响应式web应用使用 ReactiveWebApplicationContext，或有一个ConfigurableReactiveWebEnvironment
+
+@ConditionalOnWarDeployment和@ConditionalOnNotWarDeployment允许根据是否为专门部署到servlet的传统war应用来包含特定配置
+
+此条件注解不会匹配嵌入式web服务
+
+#### SpEL表达式条件注解
+
+@ConditionalOnExpression 运行根据SpEL 表达式的结果决定是否包含特定配置
+
+在SpEL表达式中引用一个bean会导致该bean在上下文刷新处理的时候就过早初始化
+
+最终，该bean不符合 post-processing（例如配置属性绑定），并且其状态可能不完整
+
+## SSL
+
+### Spring Boot项目安装ssl证书，用https访问
+
+```yaml
+server:
+    port: 8443
+    ssl:
+        enabled: true
+        # 记得将keystore文件复制到resources目录下
+        key-store: classpath:yourKeystore.p12
+        key-store-password: changeit
+        key-store-type: PKCS12
+        # keystore文件只包含一个证书的时候可以不用写别名
+        key-alias: yourKeystoreAlias
+```
+
+## Web
+
+### Servlet Web应用
+
+WebMvcConfigurer：自定义功能
+
+WebMvcRegistrations：自定义实例
+
+#### HttpMessageConverters
+
+Spring MVC 使用 HttpMessageConverter 接口来转换 HTTP 请求和响应
+
+#### MessageCodesResolver
+
+Spring MVC 采用一种策略来生成错误代码,用于从绑定错误中渲染错误消息:MessageCodesResolver
+
+#### 静态内容
+
+- 默认静态文件目录
+    - 类路径
+        - /static
+        - /public
+        - /resources
+        - /META-INF/resources
+    - ServletContext的根目录："/"
+
+使用的是ResourceHttpRequestHandler
+
+可以通过定义自己的 WebMvcConfigurer并且重写addResourceHandlers来修改这些默认的目录
+
+也可以通过`spring.web.resources.static-locations`属性来替换默认的目录
+
+默认资源是被映射到`/**`的，可以修改它
+
+```yaml
+spring:
+    mvc:
+        # 改成映射到/resources/**
+        static-path-pattern: "/resources/**"
+```
+
+#### 网站图标
+
+与其他静态资源一样,Spring Boot 会在已配置的静态内容位置中检查 favicon.ico
+
+#### ConfigurableWebBindingInitializer
+
+Spring MVC使用WebBindingInitializer为特定请求初始化WebDataBinder
+
+如果你创建了自己的ConfigurableWebBindingInitializer @Bean， Spring Boot会自动配置Spring MVC来使用它
+
 ## 打包
 
 - spring boot原文：
@@ -1569,21 +1716,6 @@ java -jar [选项] [参数] <jar文件名>
 - 指定JVM参数`-X`
     - 设置最小堆内存：`-Xms1024m`
     - 设置最大堆内存：`-Xmx1024m`
-
-## Spring Boot项目安装ssl证书，用https访问
-
-```yaml
-server:
-    port: 8443
-    ssl:
-        enabled: true
-        # 记得将keystore文件复制到resources目录下
-        key-store: classpath:yourKeystore.p12
-        key-store-password: changeit
-        key-store-type: PKCS12
-        # keystore文件只包含一个证书的时候可以不用写别名
-        key-alias: yourKeystoreAlias
-```
 
 ## Developer Tools
 
