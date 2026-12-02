@@ -197,6 +197,66 @@ public class DataSourceConfiguration {}
 
 - 用于加载指定的配置文件
 
+##### 加载properties文件，例一
+
+```properties
+# self.properties
+user.userName=张三
+user.pets[0]=大黄
+user.pets[1]=小橘
+```
+
+```java
+@Getter
+@Setter
+@ToString
+@ConfigurationProperties(prefix = "user")
+// 如果有中文就要用@PropertySource指定编码格式，并且配置文件名不能是application.properties
+@PropertySource(value = {"classpath:self.properties"}, encoding = "UTF-8")
+@Component
+public class User {
+    public String userName;
+
+    public List<String> pets;
+}
+```
+
+##### 加载properties文件，例二
+
+```properties
+# application.properties
+user.userName=张三
+user.pets[0]=大黄
+user.pets[1]=小橘
+```
+
+```java
+@Getter
+@Setter
+@ToString
+public class User {
+    public String userName;
+
+    public List<String> pets;
+}
+
+@Configuration
+@ComponentScan("com.handle.application")
+@PropertySource(value = {"classpath:application.properties"}, encoding = "UTF-8")
+public class ApplicationConfiguration {
+    @Bean
+    public User user(@Value("${user.userName}") String name, 
+        @Value("${user.pets[0]}, ${user.pets[1]}") List<String> pets) {
+        User user = new User();
+        user.setUserName(name);
+        user.setPets(pets);
+        return user;
+    }
+}
+```
+
+##### 加载yaml文件
+
 - person.yaml
 
 ```yaml
