@@ -1666,6 +1666,94 @@ Spring MVC使用WebBindingInitializer为特定请求初始化WebDataBinder
 
 如果你创建了自己的ConfigurableWebBindingInitializer @Bean， Spring Boot会自动配置Spring MVC来使用它
 
+#### CORS支持
+
+CORS：cross-origin resource sharing
+
+除了使用@CrossOrigin外，还可以通过WebMvcConfigurer进行配置
+
+```java
+@Configuration(proxyBeanMethods = false)
+public class MyCorsConfiguration {
+    @Bean
+    public WebMvcConfigurer corsConfigurer() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addCorsMappings(CorsRegistry registry) {
+                registry.addMapping("/api/**");
+            }
+
+        };
+    }
+}
+```
+
+### Reactive Web应用
+
+兼容SpringMVC的大多数注解和API
+
+#### 一个简单的webflux应用
+
+- 依赖
+
+```xml
+<parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+</parent>
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webflux</artifactId>
+    </dependency>
+</dependencies>
+```
+
+- 控制器
+
+```java
+@RestController
+public class MainController {
+    // 返回1个数据
+    @GetMapping("/testReturnOne")
+    public Mono<String> testReturnOne() {
+        return Mono.just(String.valueOf(System.currentTimeMillis()));
+    }
+
+    // 返回多个数据
+    @GetMapping("/testReturnMore")
+    public Flux<String> testReturnMore() {
+        return Flux.range(1, 10)
+                   .map(item -> BigDecimal.valueOf(item + Math.random())
+                                          .setScale(1, RoundingMode.HALF_UP))
+                   .map(item -> item + " ");
+    }
+
+    // 0/1个数据用Mono，这里用Flux<Void>是没意义的
+    @GetMapping("/testReturnVoid")
+    public Mono<Void> testReturnVoid() {
+        return Mono.empty();
+    }
+
+    // SSE
+    @GetMapping(value = "/testSSE", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<String> testSSE() {
+        return Flux.range(1, 10)
+                   .map(item -> BigDecimal.valueOf(item + Math.random())
+                                          .setScale(1, RoundingMode.HALF_UP))
+                   .map(item -> item + " ")
+                   .delayElements(Duration.ofMillis(500));
+    }
+
+    // 兼容SpringMVC的写法
+    @GetMapping("/test")
+    public String test() {
+        return String.valueOf(System.currentTimeMillis());
+    }
+}
+```
+
 ## 打包
 
 - spring boot原文：

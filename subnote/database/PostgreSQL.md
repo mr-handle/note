@@ -262,6 +262,48 @@ select * from my_table where tags && Array['PDF','视频'];
 -- 分页
 select * from my_table limit 2;
 select * from my_table limit 2 offset 0;
+
+-- 分析查询语句
+explain analyze select * from my_table where id = 1;
+```
+
+## 索引
+
+```sql
+-- 添加索引，默认是B树索引，此外还有hash、gin等索引
+create index idx_name on my_table(name);
+-- 相当于
+create index idx_name on my_table using btree (name);
+
+-- 联合索引，遵循最左匹配原则，单单user_no命中，单单name不命中
+create index idx_name on my_table(user_no, name);
+
+-- 唯一索引
+create unique index idx_name on my_table(name);
+```
+
+- 导致索引失效的情况
+    - 模糊查询用了 '%keyword'
+    - where 子句等号左边的索引字段用了函数包裹
+    - where 子句索引字段的数据类型和等号右边的数据类型不一致，导致隐式转换
+    - 复合索引(a,b)只查b
+
+## 事务
+
+```sql
+-- 开启事务
+begin;
+-- 此处执行业务逻辑1
+-- 保存点（可选）
+savepoint mySavepoint;
+-- 此处执行业务逻辑2
+-- 回到保存点（可选）
+rollback to mySavepoint;
+-- 此处执行业务逻辑3
+-- 回滚事务（可选）
+rollback;
+-- 提交事务
+commit;
 ```
 
 ## pgadmin4

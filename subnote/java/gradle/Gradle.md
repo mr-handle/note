@@ -189,8 +189,8 @@ gradle init
 ```sh
 # 如果不小心删除了gradle-wrapper相关文件（gradle-wrapper.jar、gradle-wrapper.properties、gradlew、gradlew.bat）
 # 可以执行下面的命令重新生成（前提是本地已经安装有gradle）
-# :wrapper 冒号表示根项目，即在根项目执行wrapper任务
-# 由于执行gradle任务大多情况下本就在根项目，因此是可以将冒号去掉的
+# :wrapper 冒号是项目分隔符，这里表示在根项目执行wrapper任务
+# 由于wrapper任务本就在根项目，因此是可以将冒号去掉的，表示在当前项目上下文执行任务
 gradle :wrapper
 
 # 更新gradle-wrapper的gradle版本
@@ -222,6 +222,10 @@ plugins {
 gradle命令要在含有build.gradle(.kts)的目录执行
 
 ```sh
+# 命令格式
+# 除了一些任务特定的选项参数要放在任务名之后，其它选项参数可以在任务名之前或者之后
+gradle [taskName1 taskName2...] [--option-name...]
+
 # 启动项目
 gradle run
 
@@ -236,6 +240,15 @@ gradle --status
 
 # 停止gradle daemon运行
 gradle --stop
+
+# 对于接受值的选项，为了清晰起见，使用等号（=）
+# 启用verbose模式，打印更多任务执行的信息
+# 想要永久启用，添加org.gradle.console=verbose 到 gradle.properties文件
+gradle compileJava --console=verbose
+
+# 有些选项是开关形式的，并且具有相反的形式，例如，启用或禁用构建缓存
+gradle build --build-cache
+gradle build --no-build-cache
 ```
 
 - 其它命令
@@ -249,12 +262,18 @@ gradle --stop
 
 ## settings.gradle.kts
 
+settings文件的基础目的就是定义项目结构，通常用来添加子项目到构建中，因此
+
+对于单项目构建，settings文件是可选的
+
+对于多项目构建，settings文件必须存在并且声明所有子项目
+
 `settings.gradle.kts` 是构建的入口点，Gradle会实例化一个`settings`对象
 
 `rootProject.name`实际上就是`settings.rootProject.name`的简写
 
 ```kotlin
-// 当前项目
+// 定义项目名称
 rootProject.name = "gradle-demo"
 ```
 
@@ -315,6 +334,23 @@ dependencyResolutionManagement {
 
 ## build.gradle.kts
 
+每个Gradle构建至少包含一个build文件
+
+对于多项目构建，每个子项目通常都有自己的build文件
+
+构建脚本在构建的配置阶段进行评估，它们作为定义（子）项目的构建逻辑的主要入口点
+
+- 除了应用插件和设置约定属性，构建脚本还可以
+    - 声明依赖
+    - 配置任务
+    - 引用共享设置（来自版本目录或约定插件）
+
+- 在每个build文件中，通常会指定：
+    - 插件，用来扩展Gradle任务的功能，例如编译代码，运行测试，打包
+    - 依赖，项目用到的外部库和工具，包含两类依赖
+        - Gradle和构建脚本依赖：包含Gradle自身或构建脚本逻辑用到的插件和库
+        - 项目依赖：项目源码编译和运行用到的库
+
 Gradle会实例化一个`project`对象
 
 `group`实际上就是`project.group`的简写
@@ -330,15 +366,54 @@ Gradle会实例化一个`project`对象
     - description 项目描述
     - layout 通过此对象的属性可以访问项目中的各种关键位置
 
-### 配置插件
+### 添加插件
 
-插件分为官方插件和第三方插件
+Gradle建立在一个灵活的插件系统上
+
+Gradle提供了诸如依赖解析、任务编排和增量构建等核心基础设施
+
+如果想要扩展Gradle的功能，就需要额外安装插件
+
+- 插件是一种可重用的软件，为Gradle构建系统提供额外的功能，它可以
+    - 向构建中添加新任务，如compileJava 或 test
+    - 添加新的配置，如implementation 或 runtimeOnly
+    - 贡献DSL元素，如application {} 或 publishing {}
+
+- 列举一些常用插件
+    - java-library
+        - 编译java源码，生成Javadoc，打包字节码文件为jar
+        - 添加任务：compileJava, javadoc, jar
+
+插件分为Gradle核心插件、Gradle社区插件和自定义/本地插件
+
+Gradle核心插件是包含在Gradle发行版本身中的一组插件，这些插件提供了构建和管理项目的基本功能
+
+在构建运行的时候会自动下载声明的Gradle社区插件
 
 每个插件都包含了一个或多个任务，添加了插件后，就可以执行其提供的任务
 
-官方插件不用指定版本，非官方插件要指定版本
+Gradle核心插件不用指定版本，非Gradle核心插件要指定版本
 
 id和version相当于插件的坐标
+
+添加一个插件称为应用插件，并使附加功能可用
+
+```kotlin
+// 写法
+plugins {
+    id("«plugin id»").version("«plugin version»")
+}
+
+// 例子
+plugins {
+    // 核心插件
+    id("java-library")
+    // 社区插件
+    id("com.diffplug.spotless").version("6.25.0")
+    // 自定义插件
+    id("my.custom-conventions")
+}
+```
 
 ```kotlin
 // kotlin的lambda写法
@@ -347,6 +422,7 @@ plugins {
     // 指定使用的插件
     // java插件包含编译、测试等各种任务
     id("java")
+    // 隐式地添加了java插件
     // 包含java插件的全部功能并且支持生成可执行应用程序
     id("application")
     
@@ -358,7 +434,7 @@ plugins {
 }
 ```
 
-#### 配置java
+#### 配置java插件
 
 当添加了java插件后，可以对java插件进行配置
 
@@ -380,6 +456,15 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(27)
     }
+}
+```
+
+#### 配置application插件
+
+```kotlin
+application {   
+    // Define the main class for the application.
+    mainClass = "org.example.App"
 }
 ```
 
@@ -459,7 +544,25 @@ buildscript {
 }
 ```
 
-### 配置依赖
+### 添加依赖
+
+Gradle中的依赖项是按bucket（桶）分组的，这些桶被称为configuration（配置）
+
+这些配置定义了何时、何地以及如何使用依赖
+
+当添加了特定的插件后，Gradle自动为项目创建正确的配置，并使它们可用
+
+例如添加了java 或 java-library插件，Gradle自动添加配置，
+
+如implementation, api, compileOnly, runtimeOnly, 和 testImplementation
+
+因此你可以在正确的地方声明依赖而无需额外的设置
+
+```sh
+# 查看app项目的依赖
+# dependencies 任务名
+./gradlew :app:dependencies
+```
 
 ```kotlin
 dependencies {
@@ -518,6 +621,37 @@ dependencies {
 // 测试任务配置
 tasks.test {
     useJUnitPlatform()
+}
+```
+
+### 使用版本目录
+
+版本目录提供了一种集中和一致的方式来管理整个构建中的依赖项坐标和版本
+
+- 版本目录通常包含4个部分
+    - [versions] 声明给插件和库引用的版本号
+    - [libraries] 定义构建文件使用的库
+    - [bundles] 定义一组依赖
+    - [plugins] 定义插件
+
+在项目根目录创建文件：gradle/lib .versions.toml
+
+```toml
+[versions]
+guava = "32.1.2-jre"
+juneau = "8.2.0"
+
+[libraries]
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
+juneau-marshall = { group = "org.apache.juneau", name = "juneau-marshall", version.ref = "juneau" }
+```
+
+添加依赖
+
+```kotlin
+dependencies {
+    implementation(libs.guava)
+    api(libs.juneau.marshall)
 }
 ```
 
@@ -1023,6 +1157,57 @@ gradlePlugin {
 plugins {
     id("my-plugin")
 }
+```
+
+## 构建缓存
+
+增量构建是一种很好的优化，有助于避免已经完成的工作
+
+如果开发人员不断更改单个文件，则可能不需要重新构建项目中的所有其他文件
+
+但是，当同一个开发人员切换到上周创建的新分支时会发生什么？
+
+文件被重新构建，即使开发人员正在构建以前已经构建过的东西
+
+这就是构建缓存有用的地方
+
+```sh
+# 启用构建缓存
+# 当构建缓存被用来重新填充本地目录时，任务被标记为FROM-CACHE
+# 一旦重新填充了本地目录，下一次执行将把任务标记为updated而不是FROM-CACHE
+./gradlew compileJava --build-cache
+
+# 禁用构建缓存
+./gradlew compileJava --no-build-cache
+```
+
+## 构建扫描
+
+构建扫描是运行构建时捕获的元数据的表示形式
+
+Gradle捕获您的构建元数据并将其发送到构建扫描服务
+
+然后，该服务将元数据转换为您可以分析并与他人共享的信息
+
+在对构建进行故障排除、协作或优化性能时，Build Scan收集的信息可能是非常宝贵的资源
+
+```sh
+# 启用构建扫描
+# 系统可能会提示您同意使用生成扫描的条款
+./gradlew build --scan
+
+# 指定构建扫描服务器，替代默认的Develocity
+./gradlew build --develocity-url=https://develocity.example.com
+
+# 指定 Develocity 插件版本，必须是4.4.0及以后的版本
+./gradlew build --develocity-url=https://develocity.example.com --develocity-plugin-version=4.5.0
+
+# 也可以通过环境变量的方式指定
+export COM_GRADLE_DEVELOCITY_URL=https://develocity.example.com
+export COM_GRADLE_DEVELOCITY_PLUGIN_VERSION=4.5.0
+./gradlew build --scan
+
+# 等价的Gradle属性是com.gradle.develocity.url 和 com.gradle.develocity.plugin.version
 ```
 
 ## 生命周期钩子
