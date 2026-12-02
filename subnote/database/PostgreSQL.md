@@ -290,6 +290,8 @@ create unique index idx_name on my_table(name);
 
 ## 事务
 
+事务遵守ACID原则
+
 ```sql
 -- 开启事务
 begin;
@@ -304,6 +306,58 @@ rollback to mySavepoint;
 rollback;
 -- 提交事务
 commit;
+```
+
+## 锁
+
+### 表锁
+
+```sql
+-- 手动锁表（如在大面积维护的时候）
+begin;
+lock table my_table in access exclusive mode;
+-- 这里执行一些操作
+-- 最后提交解除表锁
+commit;
+```
+
+### 行锁
+
+```sql
+-- 手动锁行（如解决超卖问题）
+begin;
+-- 锁定指定行
+select * from my_table where id = 1 for update;
+update my_table set name = 'handle' where id = 1;
+commit;
+```
+
+### 建议锁
+
+```sql
+-- 获取一个编号为666的逻辑锁
+select pg_advisory_lock(666);
+-- 这里执行一些操作
+-- 释放锁
+select pg_advisory_unlock(666);
+```
+
+### 查询锁状态
+
+```sql
+-- 如果发现数据库卡住了，可以这样查询谁锁了谁
+select * from pg_locks a join pg_stat_activity b on a.pid = b.id;
+```
+
+## CTE
+
+作用：让长查询语句可读性更好
+
+```sql
+-- 将后面的select语句赋给变量my_var，这个变量由紧跟着它的查询语句使用，并且只能用一次
+with my_var as (select ...)
+-- 使用该变量
+select ... from my_var;
 ```
 
 ## pgadmin4

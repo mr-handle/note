@@ -19,7 +19,17 @@
 
 ### 修改maven下载源
 
-在`GRADLE_HOME/init.d`目录下创建init.gradle文件，内容如下
+- 初始化脚本会按以下顺序查找和执行（同目录按文件名字母顺序执行）
+    - 命令行：`-I / --init-script path/to/init.gradle(.kts)` 此命令可以重复从而加载并执行多个初始化脚本
+    - `$GRADLE_USER_HOME/init.gradle(.kts)`
+    - `$GRADLE_USER_HOME/init.d`目录下的所有`.init.gradle(.kts)`文件
+    - `$GRADLE_HOME/init.d`目录下的所有`.init.gradle(.kts)`文件
+
+顺便一提，`$GRADLE_USER_HOME`的默认值是`$HOME/.gradle`
+
+为了兼顾多gradle版本和多初始化脚本的情况
+
+最终在`$GRADLE_USER_HOME/init.d`目录下创建init.gradle(.kts)文件，内容如下
 
 - gradle-9.x版本这样写
 
