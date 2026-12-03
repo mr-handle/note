@@ -70,6 +70,24 @@ nat网络，需要配置virtualbox端口映射，如5432:5432，则直接用127.
 
 假设pgadmin4也是docker版本的并且和数据库在同一个虚拟系统上，则连接时直接用虚拟系统的ip+数据库端口连接
 
+## 安装pgadmin4
+
+- 获取镜像
+
+```sh
+docker pull dpage/pgadmin4:<tag name>
+```
+
+- 启动容器
+
+```sh
+docker run -p 5050:80 \
+-e 'PGADMIN_DEFAULT_EMAIL=user@domain.com' \
+-e 'PGADMIN_DEFAULT_PASSWORD=pgadmin123' \
+--name pgadmin4 \
+-d dpage/pgadmin4:<tag name>
+```
+
 ## pg的层级结构
 
 pg的逻辑结构从大到小依次为：实例>数据库>模式（Schema）>表>行和列
@@ -92,30 +110,6 @@ pg的逻辑结构从大到小依次为：实例>数据库>模式（Schema）>表
 |\du|列出所有用户|
 |q|退出|
 
-## 备份
-
-可以选择的备份格式：*.bak、*.sql、*.tar
-
-- 单个数据库
-
-```sh
-# 备份数据库到bak文件
-pg_dump dbname > dbname.bak
-
-# 从bak文件恢复数据到指定数据库，数据库不存在时需要先创建数据库
-psql dbname < dbname.bak
-```
-
-- 全部数据库
-
-```sh
-# 备份所有数据库到bak文件
-pg_dumpall > pg.bak
-
-# 从bak文件恢复所有数据库数据
-psql -f pg.bak [-U] postgres
-```
-
 ## 用户操作
 
 ```sql
@@ -134,6 +128,22 @@ grant all privileges on all tables in schema 'schema' to 'username';
 -- 移除指定用户对于指定数据库的所有权限
 revoke all privileges on database 'dbname' from 'username';
 
+-- 赋予用户连接指定数据库权限
+grant connect on database my_dbname to username;
+
+-- 赋予用户进入public模式的权限
+grant usage on schema public to username;
+
+-- 赋予用户对public模式的所有表的读权限
+grant select on all tables in schema public to username;
+
+-- 赋予用户对public模式的所有序列的读权限
+grant select on all sequences in schema public to username;
+
+-- 对未来新增的表也生效
+alter default privileges in schema public
+grant select on tables to username;
+
 -- 删除用户
 drop user 'username;
 ```
@@ -150,6 +160,9 @@ alter role 'rolename' with login;
 
 -- 默认具有登录属性
 create user 'username';
+
+-- 用户加入角色（组）
+grant rolename to username;
 
 -- 查询角色信息
 select * from pg_roles;
@@ -360,20 +373,114 @@ with my_var as (select ...)
 select ... from my_var;
 ```
 
-## pgadmin4
+## 备份
 
-- 获取镜像
+可以选择的备份格式：*.bak、*.sql、*.tar
+
+- 单个数据库
 
 ```sh
-docker pull dpage/pgadmin4:<tag name>
+# -U 指定用户名，通常用超级用户postgres
+# -t 指定备份的某张表
+# -n 指定备份的某个模式
+# -F 指定格式，-F c 会生成自定义二进制压缩格式，体积小，且支持并行恢复，推荐！ 
+pg_dump -U 用户名 -F c -d dbname > dbname.bak
+
+# 备份数据库到bak文件
+pg_dump dbname > dbname.bak
+
+# 从bak文件恢复数据到指定数据库，数据库不存在时需要先创建数据库
+psql dbname < dbname.bak
+
+# 如果用了 -F c压缩格式，必须用专属的pg_restore工具恢复
+# -c 表示先清理旧表再恢复，防止冲突
+pg_restore -U 用户名 -d dbname -c dbname.bak
 ```
 
-- 启动容器
+- 全部数据库
 
 ```sh
-docker run -p 5050:80 \
--e 'PGADMIN_DEFAULT_EMAIL=user@domain.com' \
--e 'PGADMIN_DEFAULT_PASSWORD=pgadmin123' \
---name pgadmin4 \
--d dpage/pgadmin4:<tag name>
+# 备份所有数据库到bak文件
+pg_dumpall > pg.bak
+
+# 从bak文件恢复所有数据库数据
+# 最后一个参数是连接的初始数据库名
+# 需要先连接一个默认存在的库，命令会自动创建并切换到其它的库
+psql -U postgres -f pg.bak postgres
+```
+
+## 扩展
+
+```sql
+-- 查看有哪些扩展
+select * from pg_available_extensions;
+
+-- 查看安装了哪些扩展
+select * from pg_extension;
+```
+
+### 向量数据库
+
+```sql
+-- 开启扩展
+create extension if not exists vector;
+
+-- 创建包含向量类型字段的表
+create table my_vector(
+    id serial primary key,
+    -- 字段类型是3维向量
+    embedding vector(3)
+);
+
+-- 插入数据
+insert into my_vector (embedding) values ('[1,2,3]'),('[4,5,6]');
+
+-- 余弦相似度查询
+select id, embedding, 1-(embedding <=> '[2,3,3]') as similarity_score
+from my_vector
+order by similarity_score desc;
+```
+
+|操作符|计算方式|适用场景|
+|:-|:-|:-|
+|`<=>`|余弦距离|只关注方向，不关注长度，适合文本语义匹配，RAG最常用|
+|`<->`|L2距离（欧氏距离）|适合图像检索或需要考虑数值绝对大小的场景|
+|`<#>`|内积|适合推荐系统，或者Embedding已经过归一化的场景|
+
+### 全文搜索
+
+#### 英文分词
+
+#### 中文分词
+
+```sql
+-- 导入插件
+create extension if not exists zhparser;
+
+-- 创建分词搜索
+create text search configuration chinese (parser = zhparser);
+
+-- ？
+alter text search configuration chinese add mapping for n,v,a,i,e,l with sample;
+```
+
+### 地理位置
+
+PostGIS插件：一套完整的微星测绘系统，支持真正的空间几何关系计算
+
+自带的earthdistance：简单计算距离的皮尺
+
+```sql
+-- earthdistance 依赖 cube
+create extension if not exists cube;
+
+create extension if not exists earthdistance;
+
+-- 计算两个点的距离
+select earth_distance(
+    -- 当前位置(纬度,经度)
+    ll_to_earth(x1, y1),
+    -- 目标位置(纬度,经度)
+    ll_to_earth(x2, y2)
+);
 ```
