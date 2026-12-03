@@ -164,9 +164,8 @@ gradle init
 - 如果要执行的是本地安装的gardle的指令，gradle/wrapper，gradlew、gradlew.bat，这三个玩意是用不到的，是可以删了的
 
 - project-root
-    - build，存放编译后的字节码，打成的包、测试报告等，类似maven的target目录
     - gradle，封装包装器文件夹
-        - wrapper
+        - wrapper 包含jar文件和Gradle Wrapper配置文件
             - gradle-wrapper.jar
                 - 这是一个包含Gradle Wrapper代码的小JAR文件
                 - 如果没有安装Gradle，它负责为项目下载并安装正确版本的Gradle
@@ -193,6 +192,12 @@ gradle init
             - resources
     - build.gradle，构建脚本，类似maven的pom.xml
     - settings.gradle，配置文件，定义项目和子项目名称信息，一个项目只能有一个此文件（子项目是没有这个文件的）
+    - gradle.properties 项目特定的Gradle配置属性
+    - build，存放执行任务后生成的输出，如执行编译后生成的字节码，执行jar打成的包、测试报告等，类似maven的target目录
+    - `.gradle` 由Gradle生成的项目专用缓存目录
+        - 9.9.2
+        - 9.9.3
+        - 上面两个`.gradle`子目录，是特定版本的gradle的缓存（例如，支持增量构建）
 
 注意，不要去改动gradle-wrapper.jar、gradle-wrapper.properties、gradlew、gradlew.bat这几个文件
 
@@ -634,7 +639,42 @@ tasks.test {
 }
 ```
 
-### 使用版本目录
+## Gradle User Home 目录
+
+Gradle使用两个主要目录来执行和管理它的工作：Gradle User Home目录和项目根目录
+
+Gradle User Home在Linux的默认目录：`~/.gradle`，可以通过环境变量GRADLE_USER_HOME来设置它
+
+用来存储全局配置属性、初始化脚本、缓存和日志文件
+
+- Gradle User Home大致上有以下子目录/文件
+    - caches 全局缓存目录（用于所有与项目无关的内容）
+        - 9.9.2 特定版本的缓存（例如，支持增量构建）
+        - 9.9.3 特定版本的缓存（例如，支持增量构建）
+        - ...
+        - jars-9 共享缓存（例如，用于依赖项的artifacts）
+        - modules-2 共享缓存（例如，用于依赖项的artifacts）
+    - daemon Gradle Daemon的注册表和日志
+        - 9.9.2
+        - 9.9.3
+        - ...
+    - jdks 工具链支持下载的jdk
+        - ...
+        - jdk-14.0.2+12
+    - wrapper
+        - dists 由Gradle Wrapper下载的gradle发行版
+            - gradle-9.9.2-all
+            - gradle-9.9.3-bin
+                - 哈希码
+                    - gradle-9.9.3
+                    - gradle-9.9.3-bin.zip
+                    - gradle-9.9.3-bin.zip.lck
+                    - gradle-9.9.3-bin.zip.ok
+    - init.d 全局初始化脚本
+        - init.gradle.kts
+    - gradle.properties 全局Gradle配置属性
+
+## 使用版本目录
 
 版本目录提供了一种集中和一致的方式来管理整个构建中的依赖项坐标和版本
 
@@ -1367,7 +1407,127 @@ dependencies {
 }
 ```
 
-## Gradle聚合项目
+## Gradle多项目
+
+- Gradle社区对于多项目构建结构有两个标准
+    - 使用buildSrc
+    - 使用build-logic
+
+### 项目路径
+
+项目路径以可选的`:`开始，表示根项目
+
+根项目`:`是路径中唯一没有指定其名称的项目
+
+```sh
+# 根项目是root-project
+# 想像成root-project:sub-project-1，但是省略了根项目名称，就更好理解了
+# 后面的项目是前面的项目的子项目
+:sub-project-1
+
+# 查看项目路径
+gradle projects
+```
+
+### 按名称执行任务
+
+```sh
+# 将在相对于具有该任务的当前工作目录的任何子项目中执行测试任务
+# 如果从根项目目录运行该命令，将在sub-project-1, sub-project-2 和 sub-project-3中运行test
+gradle test
+```
+
+一些任务选择器（如help或dependencies）
+
+将只在调用它们的项目上运行任务
+
+而不是在所有子项目上运行任务，以减少屏幕上打印的信息量
+
+### 按完全限定的名称执行任务
+
+```sh
+# 只执行sub-project-1的build任务
+./gradlew :sub-project-1:build
+```
+
+### 使用buildSrc
+
+- 在根项目包含以下子目录/文件（也可以通过idea创建buildSrc模块实现）
+    - buildSrc
+        - build.gradle.kts
+        - src/main/*/shared-build-conventions.gradle(.kts) 包含子项目公共构建逻辑
+    - sub-project-1
+        - build.gradle(.kts) 应用shared-build-conventions.gradle(.kts)
+    - sub-project-2
+        - build.gradle(.kts) 应用shared-build-conventions.gradle(.kts)
+
+Gradle会自动识别buildSrc目录
+
+如果buildSrc下有build.gradle(.kts)文件，Gradle会将buildSrc作为子项目自动包含到构建中
+
+### 使用build-logic
+
+复合构建，也称为包含构建，最适合在构建（不是子项目）之间共享逻辑或隔离对共享构建逻辑的访问
+
+- 在根项目包含以下子目录/文件
+    - build-logic 称为build-logic的单独的Gradle构建
+        - settings.gradle.kts
+        - conventions
+            - build.gradle.kts
+            - src/main/kotlin/shared-build-conventions.gradle.kts 包含子项目公共构建逻辑
+    - sub-project-1
+        - build.gradle(.kts) 应用shared-build-conventions.gradle.kts
+    - sub-project-2
+        - build.gradle(.kts) 应用shared-build-conventions.gradle.kts
+
+build-logic是否位于根项目的子目录中无关紧要
+
+如果需要，该目录可以位于根项目之外
+
+```kotlin
+// 根项目的settings.gradle.kts
+include("sub-project-1", "sub-project-2")
+
+// 包含整个build-logic构建
+includeBuild("build-logic")
+```
+
+多项目构建中的任何子项目本身也可以是复合构建
+
+这允许团队独立开发和测试构建逻辑或组件，然后根据需要将它们包含在更大的构建中
+
+```text
+.
+├── gradlew
+├── gradlew.bat
+├── settings.gradle(.kts)
+├── build-logic 单独的Gradle构建
+│   ├── settings.gradle(.kts)
+│   └── conventions
+│       └── build.gradle(.kts)
+├── project-1   单独的Gradle构建，并带有2个自己的子项目
+│   ├── settings.gradle(.kts)
+│   ├── client
+│   │   └── build.gradle(.kts)
+│   └── server
+│       └── build.gradle(.kts)
+├── project-2 单独的Gradle构建，并带有1个自己的子项目
+│   ├── settings.gradle(.kts)
+│   └── lib
+│       └── build.gradle(.kts)
+└── project-3 单独的Gradle构建，并带有3个自己的子项目
+    ├── settings.gradle(.kts)
+    ├── app-plugin
+    │   └── build.gradle(.kts)
+    ├── client-plugin
+    │   └── build.gradle(.kts)
+    └── server-plugin
+        └── build.gradle(.kts)
+```
+
+在此设置中，团队可以将project-3作为完全独立的构建进行工作
+
+一旦他们的更改完成，另一个团队可以通过将project-3的更改集成到完整的根构建中来测试和验证这些更改
 
 ### 子项目之间的依赖写法
 
