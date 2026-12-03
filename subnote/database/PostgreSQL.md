@@ -1,21 +1,54 @@
 # PostgreSQL
 
-## 数据库连接串
+## 安装PostgreSQL
 
-```properties
-jdbc.driverClassName=org.postgresql.Driver
-jdbc.jdbcUrl=jdbc:postgresql://localhost:5432/handle
-jdbc.username=postgres
-jdbc.password=postgres123
+### Ubuntu安装PostgreSQL
+
+每个Ubuntu发行版都默认安装了PostgreSQL
+
+- 更新PostgreSQL
+
+```sh
+# 更新源
+sudo apt-get update
+
+# 更新postgresql小版本
+# 对于Ubuntu LTS版，更新源也不会拉取到大版本更新的postgresql，需要其它操作才可以，目前不做考虑
+sudo apt-get install postgresql
+
+# 进入psql
+sudo -u postgres psql
 ```
 
-## 安装docker版本PostgreSQL
+- 修改postgres密码
+
+```sql
+alter user postgres with password 'my_password';
+```
+
+- 编辑连接配置
+
+```sh
+# 找到listen_addresses行，并改成listen_addresses = '*'
+sudo vim /etc/postgresql/16/main/postgresql.conf 
+
+# 10.0.2.0/24 允许整个子网访问postgresql，在末尾添加如下内容
+# host    all             all             10.0.2.0/24             scram-sha-256
+sudo vim /etc/postgresql/16/main/pg_hba.conf 
+
+# 重新加载postgresql使配置生效
+sudo systemctl reload postgresql
+
+# 防火墙还要放开5432端口访问
+```
+
+### 安装docker版本PostgreSQL
 
 ```sh
 docker pull postgres：16.4
 ```
 
-### 启动PostgreSQL
+#### 启动PostgreSQL
 
 - docker版本的pgsql启动成功后无需配置监听地址、端口（postgresql.conf）和ip（pg_hba.conf）
 
@@ -411,6 +444,23 @@ psql -U postgres -f pg.bak postgres
 
 ## 扩展
 
+```sql
+-- 查看有哪些可用扩展
+select * from pg_available_extensions;
+
+-- 查看启用了哪些扩展
+select * from pg_extension;
+```
+
+### 向量数据库
+
+- 安装扩展包
+
+```sh
+# ubuntu
+sudo apt-get install postgresql-16-pgvector
+```
+
 - 安装包含向量扩展的docker版postgresql
 
 ```sh
@@ -418,17 +468,8 @@ docker pull pgvector/pgvector:pg19
 ```
 
 ```sql
--- 查看有哪些扩展
-select * from pg_available_extensions;
-
--- 查看安装了哪些扩展
-select * from pg_extension;
-```
-
-### 向量数据库
-
-```sql
--- 开启扩展
+-- 启用扩展
+-- 要在你希望使用该扩展的数据库中执行
 create extension if not exists vector;
 
 -- 创建包含向量类型字段的表
@@ -491,4 +532,15 @@ select earth_distance(
     -- 目标位置(纬度,经度)
     ll_to_earth(x2, y2)
 );
+```
+
+## Java
+
+### 数据库连接串
+
+```properties
+jdbc.driverClassName=org.postgresql.Driver
+jdbc.jdbcUrl=jdbc:postgresql://localhost:5432/handle
+jdbc.username=postgres
+jdbc.password=postgres123
 ```
