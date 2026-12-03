@@ -79,3 +79,35 @@ sudo apt-cache rdepends 包名
 # 查看手动安装的包
 apt list --manual-installed
 ```
+
+## 网络
+
+### 设置静态ip
+
+- 修改/etc/netplan目录下的yaml文件
+
+```yaml
+# /etc/netplan/50-cloud-init.yaml
+# yaml文件名可能会不一样，但是只有那一个yaml文件，改它就是了
+network:
+    version: 2
+    ethernets:
+        enp1s0:
+            dhcp4: false
+            addresses:
+                - 10.0.2.15/24
+            routes:
+                - to: default
+                  via: 10.0.2.1
+            nameservers:
+                addresses:
+                    - 8.8.8.8
+                    - 114.114.114.114
+
+```
+
+- 修改后应用配置
+
+```sh
+sudo netplan apply
+```

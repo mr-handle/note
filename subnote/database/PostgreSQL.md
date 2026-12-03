@@ -411,6 +411,12 @@ psql -U postgres -f pg.bak postgres
 
 ## 扩展
 
+- 安装包含向量扩展的docker版postgresql
+
+```sh
+docker pull pgvector/pgvector:pg19
+```
+
 ```sql
 -- 查看有哪些扩展
 select * from pg_available_extensions;
@@ -440,6 +446,8 @@ select id, embedding, 1-(embedding <=> '[2,3,3]') as similarity_score
 from my_vector
 order by similarity_score desc;
 ```
+
+- 这里只列出三个常用操作符
 
 |操作符|计算方式|适用场景|
 |:-|:-|:-|
