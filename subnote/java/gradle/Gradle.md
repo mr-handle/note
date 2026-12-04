@@ -1821,3 +1821,280 @@ jlink {
     }
 }
 ```
+
+## Gradle构建生命周期
+
+Gradle构建生命周期有三个阶段：初始化阶段、配置阶段、执行阶段
+
+### 初始化阶段
+
+- 检测settings.gradle(.kts)文件
+- 创建一个Settings实例
+- 评估settings文件以确定由哪些项目/构建组成构建(include()/includeBuild())
+- 为每个项目创建一个Project实例
+
+### 配置阶段
+
+- 评估参与构建的每个项目的build.gradle(.kts)文件
+- 评估任务的配置（输入/输出）
+- 为要求执行的任务创建任务图（有向无环图，Directed Acyclic Graph ，DAG）
+
+### 执行阶段
+
+- 调度和执行选定的任务(可以并行执行)
+
+### 例子
+
+```kotlin
+// settings.gradle.kts
+rootProject.name = "basic"
+println("This is executed during the initialization phase.")
+```
+
+```kotlin
+// Configuration Phase
+println("This is executed during the configuration phase.")
+
+tasks.register("configured") {
+    println("This is also executed during the configuration phase.")
+}
+
+// Execution Phase
+tasks.register("test") {
+    doLast {
+        println("This is executed during the execution phase.")
+    }
+}
+
+// Configurations AND Execution Phase
+tasks.register("testBoth") {
+    println("This is executed during the configuration phase as well.")
+    doFirst {
+        println("This is executed first during the execution phase.")
+    }
+    doLast {
+        println("This is executed last during the execution phase.")
+    }
+}
+```
+
+## 构建脚本
+
+DSL: domain-specific language
+
+### 脚本剖析
+
+- Gradle脚本包含两种主要类型的元素
+    - Statements：在初始化阶段（用于settings脚本），或配置阶段（用于build脚本）立即执行的顶级表达式
+    - Blocks：传递给配置方法的嵌套section(Groovy 闭包 或 Kotlin lambdas) ，这些代码块将设置应用于Gradle对象
+        - 如project， pluginManagement, dependencyResolutionManagement， repositories或dependencies
+
+```kotlin
+plugins {
+    id("java")
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13")
+    implementation(project(":shared"))
+}
+```
+
+上面的每个代码块对应Project对象的一个方法，也称为 Project API，并由委托或接收者进行评估
+
+#### 闭包和Lambdas
+
+在Groovy中，块是闭包，Gradle动态地将方法/属性调用委托给目标对象
+
+在Kotlin中，块是带有接收器的lambdas， Gradle在块中静态地植入this对象
+
+```kotlin
+repositories {
+    mavenCentral()
+}
+```
+
+在这个例子中，repositories{}块是一个方法调用，lambda配置一个RepositoryHandler实例
+
+在块内部，mavenCentral() 是该接收器（调用方，RepositoryHandler实例）的方法，因此不需要限定符
+
+#### 委托和接收者
+
+每个配置块都在对象的上下文中执行
+
+在Groovy中，这是块的委托；在Kotlin中，这是块的接收者
+
+```kotlin
+dependencies {
+    implementation("org.jetbrains.kotlin:kotlin-stdlib")
+}
+```
+
+在dependencies{}块中，implementation（…）方法被委托给DependencyHandler
+
+这种行为允许直观简洁的配置，但有时会模糊方法的来源
+
+为了清晰起见，您可以使用像project.dependencies.implementation（…）这样的显式引用
+
+#### 变量
+
+构建脚本支持两种类型的变量：局部变量和额外属性
+
+- 局部变量
+
+```kotlin
+val dest = "dest"
+
+tasks.register<Copy>("copy") {
+    from("source")
+    into(dest)
+}
+```
+
+- `extra`属性
+
+Gradle为在增强的对象（如project）上存储用户定义的数据提供了`extra`属性
+
+- 其他属性可通过以下方式访问：kotlin的`extra`属性
+
+```kotlin
+plugins {
+    id("java-library")
+}
+
+val springVersion = "3.1.0.RELEASE"
+extra["springVersion"] = springVersion
+val emailNotification = "build@master.org"
+extra["emailNotification"] = emailNotification
+
+sourceSets.all { extra["purpose"] = null }
+
+sourceSets {
+    main {
+        extra["purpose"] = "production"
+    }
+    test {
+        extra["purpose"] = "test"
+    }
+    create("plugin") {
+        extra["purpose"] = "production"
+    }
+}
+
+tasks.register("printProperties") {
+    val springVersion = springVersion
+    val emailNotification = emailNotification
+    val productionSourceSets = provider {
+        sourceSets.matching { it.extra["purpose"] == "production" }.map { it.name }
+    }
+    doLast {
+        println(springVersion)
+        println(emailNotification)
+        productionSourceSets.get().forEach { println(it) }
+    }
+}
+```
+
+```sh
+# 打印extra属性
+gradle -q printProperties
+```
+
+#### 从上到下逐行执行
+
+Gradle在配置阶段从上到下执行构建脚本
+
+```kotlin
+// 在构建中应用插件
+plugins {
+    id("application")
+}
+
+// 定义可以找到依赖项的位置
+repositories {
+    // project.getRepositories().mavenCentral()
+    mavenCentral()
+}
+
+// 添加依赖
+dependencies {
+    // project.getDependencies().testImplementation()
+    testImplementation("org.junit.jupiter:junit-jupiter-engine:5.9.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    implementation("com.google.guava:guava:32.1.1-jre")
+}
+
+// 设置属性
+application {
+    mainClass = "com.example.Main"
+}
+
+// 注册和配置任务
+// 虽然任务通常在插件中定义，但您可能需要在构建脚本中注册或配置任务
+// 注册任务将任务添加到项目中
+
+// 可以使用TaskCollection.named（java.lang.String）方法定位并配置一个任务
+tasks.named<Test>("test") {
+    useJUnitPlatform()
+}
+
+// 将Javadoc任务配置为从Java代码自动生成HTML文档
+tasks.named<Javadoc>("javadoc").configure {
+    exclude("app/Internal*.java")
+    exclude("app/internal/*")
+}
+
+// 也可以用TaskContainer.register(java.lang.String)注册任务
+// 但要避免用TaskContainer.create(java.lang.String) 注册任务
+// register（）可以避免任务配置，优于create（）
+tasks.register<Zip>("zip-reports") {
+    from("Reports/")
+    include("*")
+    archiveFileName.set("Reports.zip")
+    destinationDirectory.set(file("/dir"))
+}
+```
+
+### 在build脚本中访问project属性
+
+在Gradle构建脚本中，可以直接使用project级别的属性，如name，version，不用写成project.属性名的形式
+
+```kotlin
+println(name)
+println(project.name)
+```
+
+这是因为Gradle评估构建脚本的方式
+
+在Groovy中，Gradle动态地将不合格的引用（如name）委托给Project对象
+
+在Kotlin中，构建脚本被编译为Project类型的扩展，因此您可以直接访问它的属性
+
+### 在settings脚本中访问settings属性
+
+就像build脚本在project上下文中运行一样，settings脚本（settings.gradle(.kts)）在settings上下文中运行
+
+这意味着你可以不加`settings.`前缀，来引用settings对象可用的属性和方法
+
+```kotlin
+// 都打印根项目名
+println(rootProject.name)
+println(name)
+println(settings.rootProject.name)
+```
+
+这是因为：
+
+在Groovy中，非限定属性引用（如name）被动态委托给Settings对象
+
+在Kotlin中，脚本被编译为Settings类的扩展，因此name和pluginManagement{}可以直接访问
+
+### 默认脚本Imports语句
+
+为了使构建脚本更简洁，Gradle会自动向脚本添加一组import语句
+
+因此，你可以写`throw new StopExecutionException()`，而不用写`throw new org.gradle.api.tasks.StopExecutionException()`

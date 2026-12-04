@@ -444,6 +444,16 @@ psql -U postgres -f pg.bak postgres
 
 ## 扩展
 
+如果是用docker版的postgresql
+
+由于官方或者第三方的postgresql镜像一般只包含某个特定插件，如pgvector
+
+如果想要安装多个插件，就要自己写个dockerfile
+
+以官方postgresql镜像为基础，再通过包管理器的安装命令逐一指定安装哪些插件，最终生成包含指定插件的自定义postgresql镜像
+
+要不然就自己直接在系统上安装postgresql包，然后再安装指定的扩展包
+
 ```sql
 -- 查看有哪些可用扩展
 select * from pg_available_extensions;
@@ -536,11 +546,21 @@ select earth_distance(
 
 ## Java
 
-### 数据库连接串
+- 依赖
+
+```xml
+<dependency>
+    <groupId>org.postgresql</groupId>
+    <artifactId>postgresql</artifactId>
+    <version>${postgresql.version}</version>
+</dependency>
+```
+
+- 数据库连接串
 
 ```properties
 jdbc.driverClassName=org.postgresql.Driver
-jdbc.jdbcUrl=jdbc:postgresql://localhost:5432/handle
-jdbc.username=postgres
-jdbc.password=postgres123
+jdbc.jdbcUrl=jdbc:postgresql://localhost:5432/my_dbname
+jdbc.username=myUserName
+jdbc.password=myPassword
 ```
