@@ -1256,7 +1256,7 @@ public Map<String, EmbeddingResponse> test(
 
 ### 向量数据库
 
-使用向量数据库例子
+#### Redis作为向量数据库
 
 - 依赖
 
@@ -1359,6 +1359,158 @@ public String test() {
     // Retrieve documents similar to a query
     List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
     return "result size: " +  results.size() + " timestamp: " + System.currentTimeMillis();
+}
+```
+
+#### PostgreSQL作为向量数据库
+
+- 依赖
+
+```xml
+<parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+</parent>
+
+<artifactId>spring-ai-postgresql-vector-store</artifactId>
+
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-bom</artifactId>
+            <version>2.1.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-starter-model-openai</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+</dependencies>
+```
+
+- 配置
+
+```yaml
+server:
+    port: 8080
+spring:
+    application:
+        name: app
+    servlet:
+        encoding:
+            enabled: true
+            force: true
+            charset: UTF-8
+    ai:
+        openai:
+            api-key: yourApiKey
+            base-url: http://yourIp:yourPort/v1
+            embedding:
+                model: yourEmbeddingModel
+        vectorstore:
+            pgvector:
+                index-type: HNSW
+                distance-type: COSINE_DISTANCE
+                # Optional: Maximum number of documents per batch
+                max-document-batch-size: 10000
+                # 启用数据库模式名、表名、表结构校验
+                # initialize-schema为true还是false都会校验
+                schema-validation: true
+                # 是否在应用启动时，让 Spring AI 自动创建标准的 vector_store 表
+                # initialize-schema为true时根据后面的数据库配置信息创建向量表，前提是该数据库用户有建表权限
+                initialize-schema: false
+                # 创建 vector_store 表的时候，给 embedding 字段设置的维度
+                # 必须跟嵌入模型输出维度一致
+                # 这个字段在initialize-schema为true的时候才用
+                dimensions: 768
+                # 以下几个字段可以根据自定义的表信息进行设置
+                # initialize-schema为true时根据这些信息创建向量表
+                # initialize-schema 为false也会根据这些信息生成插入和查询
+                # 表的id字段是不能自定义的，必须定义为id
+                schema-name: public
+                table-name: vector_store
+                content-field-name: content
+                metadata-field-name: metadata
+                embedding-field-name: embedding
+
+    datasource:
+        url: jdbc:postgresql://yourIP:yourPort/yourDatabase
+        username: yourUserName
+        password: yourPassword
+```
+
+- 如果上面的数据库连接串的用户不是超级用户，需要用超级用户手动安装扩展
+
+```sql
+-- hstore 和 uuid-ossp 是pg自带的，vector插件需要用包管理器手动安装插件包，然后才能启用插件
+create extension if not exists vector;
+create extension if not exists hstore;
+create extension if not exists "uuid-ossp";
+```
+
+- 如果上面的数据库连接串的用户不是超级用户，确保该用户有建表权限
+
+```sql
+-- 如果用户没有建表权
+-- 赋予用户在 public 模式下‌创建新对象‌的权限，包括创建新表、视图、序列等
+grant create on schema public to username;
+```
+
+- 如果initialize-schema设置为false，需要手动执行下面的sql
+
+```sql
+create table if not exists vector_store (
+    id uuid default uuid_generate_v4() primary key,
+    content text,
+    metadata json,
+    -- 1536 is the default embedding dimension
+    embedding vector(768)
+);
+
+create index on vector_store using hnsw (embedding vector_cosine_ops);
+```
+
+- 控制器
+
+```java
+@RestController
+public class MainController {
+    @Autowired
+    private VectorStore vectorStore;
+
+    @GetMapping("/")
+    public String test() {
+        List<Document>
+                documents = List.of(new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!",
+                                                 Map.of("meta1", "meta1")),
+                                    new Document("The World is Big and Salvation Lurks Around the Corner"),
+                                    new Document("You walk forward facing the past and you turn back toward the future.",
+                                                 Map.of("meta2", "meta2")));
+
+        // 隐式调用了嵌入模型
+        // Add the documents to Redis
+        vectorStore.add(documents);
+
+        // 相似度查找
+        // Retrieve documents similar to a query
+        List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+        return "result size: " +  results.size() + " timestamp: " + System.currentTimeMillis();
+    }
 }
 ```
 

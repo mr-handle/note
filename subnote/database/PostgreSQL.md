@@ -156,7 +156,7 @@ alter user 'username' with password 'password';
 grant all privileges on database 'dbname' to 'username';
 
 -- 赋予数据库的所有权限后，还要指定表的所有权限赋予指定用户，才可以读写表
-grant all privileges on all tables in schema 'schema' to 'username';
+grant all privileges on all tables in schema my_schema to username;
 
 -- 移除指定用户对于指定数据库的所有权限
 revoke all privileges on database 'dbname' from 'username';
@@ -173,9 +173,15 @@ grant select on all tables in schema public to username;
 -- 赋予用户对public模式的所有序列的读权限
 grant select on all sequences in schema public to username;
 
--- 对未来新增的表也生效
-alter default privileges in schema public
-grant select on tables to username;
+-- 赋予用户在 public 模式下‌创建新对象‌的权限，包括创建新表、视图、序列等
+grant create on schema public to username;
+
+-- 赋予用户对public模式的所有表的读写权限
+grant select, insert, update, delete on all tables in schema public to username;
+
+-- 对当前使用的数据库，未来新增的表也生效
+alter default privileges in schema public grant all on tables to username;
+alter default privileges in schema public grant all on sequences to username;
 
 -- 删除用户
 drop user 'username;
@@ -311,6 +317,13 @@ select * from my_table limit 2 offset 0;
 
 -- 分析查询语句
 explain analyze select * from my_table where id = 1;
+```
+
+### 表的管理
+
+```sql
+-- 修改表的所有者
+alter table my_table owner to username;
 ```
 
 ## 索引
@@ -460,6 +473,12 @@ select * from pg_available_extensions;
 
 -- 查看启用了哪些扩展
 select * from pg_extension;
+
+-- 启用（创建/加载）扩展
+create extension if not exists extension_name;
+
+-- 禁用（删除/卸载）扩展
+drop extension if exists extension_name;
 ```
 
 ### 向量数据库
@@ -553,6 +572,7 @@ select earth_distance(
     <groupId>org.postgresql</groupId>
     <artifactId>postgresql</artifactId>
     <version>${postgresql.version}</version>
+    <scope>runtime</scope>
 </dependency>
 ```
 
