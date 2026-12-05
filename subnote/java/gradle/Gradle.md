@@ -948,144 +948,6 @@ class MyPlugin implements Plugin<Project> {
 apply plugin: MyPlugin
 ```
 
-## 自定义任务
-
-可以用register或create方法来注册任务
-
-register方法以懒加载方式注册任务
-
-### 通过lambda来自定义任务
-
-```kotlin
-// 参数1 任务名
-// 参数2 lambda编写的任务具体操作
-tasks.register("myTask") {
-    // 默认在other组
-    // 如果是用idea，刷新项目后会在右边的gradle面板的other列表看到自定义的任务
-    // 可以自定义任务在那个组下
-    group = "build"
-
-    // 命令行执行 gradle tasks时
-    // 可以看到 myTask - 我是任务描述
-    description = "我是任务描述"
-
-    // 前置任务
-    // 执行该任务时会自动先执行前置任务
-    // 写法一 传任务名
-    dependsOn("classes")
-    // 写法二 传任务对象
-    dependsOn(tasks.classes)
-    
-    // 每个任务包含一个完整的操作（Action）列表
-    // 每个操作都可以做一些自定义的具体内容
-    // 传入对应的操作（Action）到队列中，就可以依次执行了
-    // 用doFirst向任务队列头部插入新的操作
-    doFirst {
-        // 这种获取命令行参数的方式废弃了，但是还能用，先凑合
-        println("我是myTask，自定义任务开始，命令行参数：${project.properties["myParam"]}")
-    }
-    // 用doLast向任务队列尾部插入操作
-    doLast {
-        println("我是myTask，自定义任务结束")
-    }
-}
-```
-
-### 通过自定义任务类来自定义任务
-
-```kotlin
-open class MyTask : DefaultTask() {
-    private var name: String = ""
-
-    // @TaskAction 声明此方法为任务的 Action
-    // 执行任务的时候会自动执行这些 Action，顺序：myFun2->myFun1
-    @TaskAction
-    fun myFun1() {
-        println("我是myFun1")
-    }
-
-    @TaskAction
-    fun myFun2() {
-        println("我是myFun2")
-    }
-
-    // 无 @TaskAction 就是普通方法
-    fun setName(name: String) {
-        this.name = name
-        println(this.name)
-    }
-}
-
-// 指明自定义任务类
-tasks.register<MyTask>("myTask") {
-    // 调用普通方法
-    setName("handle")
-
-    dependsOn(tasks.classes)
-}
-```
-
-### 执行自定义任务
-
-```sh
-gradle myTask
-
-# 传入参数
-gradle myTask -PmyParam=hello
-```
-
-### 默认任务
-
-```kotlin
-// 默认任务，可以指定多个
-// 当执行 gradle 命令时，会自动执行默认任务
-defaultTasks("myTask")
-```
-
-### 前置任务
-
-#### 给自定义任务设置前置任务
-
-```kotlin
-tasks.register("myTask") {
-    // 前置任务
-    // 执行该任务时会自动先执行前置任务
-    // 写法一 传任务名
-    dependsOn("classes")
-
-    // 写法二 传任务对象
-    dependsOn(tasks.classes)
-}
-```
-
-#### 给插件的任务设置前置任务
-
-```kotlin
-// 写法一 通过任务对象
-tasks.classes {
-    dependsOn("myTask")
-}
-
-// 写法二 通过任务名
-tasks.named("classes") {
-    dependsOn("myTask")
-}
-```
-
-### Gradle内置的任务
-
-除了插件提供的任务和自定义任务外
-
-Gradle也提供了一些内置的任务类型，如：Copy、Delete等
-
-```kotlin
-tasks.register<Copy>("myCopy") {
-    from("build/classes")
-    into("build/app")
-    dependsOn(tasks.classes)
-}
-```
-
 ## buildSrc模块
 
 在Gradle中有一个特殊机制
@@ -2098,3 +1960,376 @@ println(settings.rootProject.name)
 为了使构建脚本更简洁，Gradle会自动向脚本添加一组import语句
 
 因此，你可以写`throw new StopExecutionException()`，而不用写`throw new org.gradle.api.tasks.StopExecutionException()`
+
+## Gradle托管类型（Gradle Managed Types）
+
+Gradle托管类型是编写现代、高效、缓存友好的构建逻辑的构建块
+
+- 与Groovy 或 Kotlin 的标准数据类型，在加载脚本时（配置阶段）立即计算初始值
+- Gradle托管类型是懒加载的，延迟计算直到任务执行（执行阶段）
+
+最好确保Gradle只在执行阶段评估任务逻辑，以避免在配置过程中浪费时间
+
+在Gradle中使用懒加载类型和值确保构建快速、高效，并与增量构建、构建缓存和配置缓存等性能特性兼容
+
+- 常用的Gradle托管类型
+    - `Property<T>`
+    - `ListProperty<T>`
+    - `MapProperty<K, V>`
+    - `RegularFileProperty`
+    - `DirectoryProperty`
+    - `Provider<T>`
+
+- 立即计算
+
+```kotlin
+// evaluated now
+val version = project.version.toString()         
+// evaluated now
+val file = File("build/output.txt")              
+myTask.outputFile.set(file)
+```
+
+- 懒计算/延迟计算
+
+```kotlin
+val outputFile: RegularFileProperty = project.objects.fileProperty()
+// evaluated later
+outputFile.set(layout.buildDirectory.file("output.txt"))    
+```
+
+- 例子
+
+```kotlin
+// Not Configuration Cache compatible
+tasks.register("printVersion") {
+    doLast {
+        val eager_version = project.version.toString()
+        println("Version is $eager_version")
+    }
+}
+
+// 修复
+// Configuration Cache compatible
+tasks.register("printVersionLazy") {
+    val lazy_version: Property<String> = project.objects.property(String::class.java)
+    lazy_version.set(project.version.toString())
+    doLast {
+        println("Version is ${lazy_version.get()}")
+    }
+}
+```
+
+## 声明和管理依赖项
+
+```kotlin
+// 强制和约束版本
+dependencies {
+    implementation("org.apache.httpcomponents:httpclient:4.5.4")
+    implementation("commons-codec:commons-codec") {
+        version {
+            strictly("1.9")
+        }
+    }
+}
+
+// 也可以全局约束
+dependencies {
+    implementation("org.apache.httpcomponents:httpclient")
+    constraints {
+        implementation("org.apache.httpcomponents:httpclient:4.5.3") {
+            because("previous versions have a bug impacting this application")
+        }
+        implementation("commons-codec:commons-codec:1.11") {
+            because("version 1.9 pulled from httpclient has bugs affecting this application")
+        }
+    }
+}
+```
+
+### 解决依赖冲突
+
+- 下面的解决方法是官方文档给的，还没试过，先放着
+
+```kotlin
+// 存在依赖冲突
+dependencies {
+    implementation("jaxen:jaxen:1.1.6")     // Transitive dependency that brings XPath functionality
+    implementation("org.jdom:jdom2:2.0.6")  // Also offers XPath functionality
+}
+
+// 解决
+dependencies {
+    implementation("jaxen:jaxen:1.1.6") {
+        capabilities {
+            requireCapability("xml:xpath-support")
+        }
+    }
+    implementation("org.jdom:jdom2:2.0.6")
+
+    components {
+        withModule("jaxen:jaxen") {
+            allVariants {
+                withCapabilities {
+                    addCapability("xml", "xpath-support", "1.0")
+                }
+            }
+        }
+        withModule("org.jdom:jdom2") {
+            allVariants {
+                withCapabilities {
+                    addCapability("xml", "xpath-support", "1.0")
+                }
+            }
+        }
+    }
+}
+```
+
+### 任务
+
+#### 任务类型
+
+任务类型定义了任务可以执行的工作类型
+
+Gradle包含了很多内置任务类型，如Copy, Jar, 和 Test，你也可以定义
+
+默认情况下，任务类型为DefaultTask
+
+```kotlin
+// 使用TaskContainer.register() 方法注册任务
+tasks.register("hello") {
+    doLast {
+        println("Hello world!")
+    }
+}
+```
+
+```sh
+# 执行任务
+./gradlew hello
+```
+
+#### 内置任务
+
+除了插件提供的任务和自定义任务外
+
+Gradle也提供了一些内置的任务类型，如：Copy、Delete等
+
+```kotlin
+tasks.register<Copy>("myCopy") {
+    from("build/classes")
+    into("build/app")
+    dependsOn(tasks.classes)
+}
+```
+
+#### 自定义任务
+
+可以用register或create方法来注册任务
+
+register方法以懒加载方式注册任务，不要用create
+
+##### 通过lambda来自定义任务
+
+```kotlin
+// 参数1 任务名
+// 参数2 lambda编写的任务具体操作
+tasks.register("myTask") {
+    // 默认在other组
+    // 如果是用idea，刷新项目后会在右边的gradle面板的other列表看到自定义的任务
+    // 可以自定义任务在那个组下
+    group = "build"
+
+    // 命令行执行 gradle tasks时
+    // 可以看到 myTask - 我是任务描述
+    description = "我是任务描述"
+
+    // 前置任务
+    // 执行该任务时会自动先执行前置任务
+    // 写法一 传任务名
+    dependsOn("classes")
+    // 写法二 传任务对象
+    dependsOn(tasks.classes)
+    
+    // 每个任务包含一个完整的操作（Action）列表
+    // 每个操作都可以做一些自定义的具体内容
+    // 传入对应的操作（Action）到队列中，就可以依次执行了
+    // 用doFirst向任务队列头部插入新的操作
+    doFirst {
+        // 这种获取命令行参数的方式废弃了，但是还能用，先凑合
+        println("我是myTask，自定义任务开始，命令行参数：${project.properties["myParam"]}")
+    }
+    // 用doLast向任务队列尾部插入操作
+    doLast {
+        println("我是myTask，自定义任务结束")
+    }
+}
+```
+
+##### 通过自定义任务类来自定义任务
+
+```kotlin
+open class MyTask : DefaultTask() {
+    private var name: String = ""
+
+    // @TaskAction 声明此方法为任务的 Action
+    // 执行任务的时候会自动执行这些 Action，顺序：myFun2->myFun1
+    @TaskAction
+    fun myFun1() {
+        println("我是myFun1")
+    }
+
+    @TaskAction
+    fun myFun2() {
+        println("我是myFun2")
+    }
+
+    // 无 @TaskAction 就是普通方法
+    fun setName(name: String) {
+        this.name = name
+        println(this.name)
+    }
+}
+
+// 指明自定义任务类
+tasks.register<MyTask>("myTask") {
+    // 调用普通方法
+    setName("handle")
+
+    dependsOn(tasks.classes)
+}
+```
+
+##### 执行自定义任务
+
+```sh
+gradle myTask
+
+# 传入参数
+gradle myTask -PmyParam=hello
+```
+
+##### 默认任务
+
+```kotlin
+// 默认任务，可以指定多个
+// 当执行 gradle 命令时，会自动执行默认任务
+defaultTasks("myTask")
+```
+
+##### 前置任务
+
+###### 给自定义任务设置前置任务
+
+```kotlin
+tasks.register("myTask") {
+    // 前置任务
+    // 执行该任务时会自动先执行前置任务
+    // 写法一 传任务名
+    dependsOn("classes")
+
+    // 写法二 传任务对象
+    dependsOn(tasks.classes)
+}
+```
+
+###### 给插件的任务设置前置任务
+
+```kotlin
+// 写法一 通过任务对象
+tasks.classes {
+    dependsOn("myTask")
+}
+
+// 写法二 通过任务名
+tasks.named("classes") {
+    dependsOn("myTask")
+}
+```
+
+#### 任务配置
+
+一旦注册了一个任务，该任务就可以通过TaskProvider API进行进一步的配置
+
+任务可以在构建脚本中使用TaskCollection.named()方法进行配置
+
+```kotlin
+// 注册任务
+tasks.register("hello") {
+    doLast {
+        println("Hello Two")
+    }
+}
+
+// 对任务进行进一步的配置
+tasks.named("hello") {
+    doFirst {
+        println("Hello One")
+    }
+}
+
+tasks.named("hello") {
+    doFirst {
+        println("Hello Zero")
+    }
+}
+
+tasks.named("hello") {
+    doLast {
+        println("Hello Three")
+    }
+}
+tasks.named("hello") {
+    doLast {
+        println("Hello Four")
+    }
+}
+```
+
+```sh
+# 执行任务
+./gradlew -q hello
+```
+
+可以定义多个doFirst和doLast
+
+Gradle会按定义的顺序，分别将doFirst和doLast添加到任务操作列表的开头或结尾
+
+当任务执行时，任务操作列表中的操作将按顺序执行
+
+#### 任务分类
+
+- Actionable tasks：可操作任务，有一些附加的操作来完成构建中的工作，如：compileJava
+
+- Lifecycle tasks：生命周期任务，是不附加操作的任务，如：assemble, build
+
+通常，生命周期任务依赖于许多可操作的任务，并用于一次执行许多任务
+
+#### 任务性能
+
+要写出“好的”Gradle任务，应该关注三件事：速度、清晰度和智能
+
+##### 懒加载配置
+
+使用`tasks.register()`注册任务而不用`tasks.create()`
+
+##### 定义输入和输出
+
+通过定义输入和输出，Gradle可以执行up-to-date检查
+
+如果你运行任务两次，并且没有任何变化，Gradle应该显示UP-TO-DATE并在几毫秒内完成
+
+##### 在执行阶段（而不是在配置阶段）做具体的工作
+
+在执行块（doLast 或 @TaskAction）做具体的工作，如移动文件，编译代码等
+
+##### 完善任务文档‌
+
+一个好的任务应该定义任务的 group 和 description
+
+当你的队友运行`./gradlew tasks`时
+
+你的自定义任务将出现在一个整洁的类别
+
+并清楚地解释它的作用，而不是被埋在“其他”类别里面
