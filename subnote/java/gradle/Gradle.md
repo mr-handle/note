@@ -76,7 +76,7 @@ allprojects {
 ```kotlin
 // $GRADLE_HOME/init.d/init.gradle.kts
 // 全局插件仓库
-gradle.settingsEvaluated {
+settingsEvaluated {
     pluginManagement {
         repositories {
             maven {
@@ -582,11 +582,19 @@ Gradle中的依赖项是按bucket（桶）分组的，这些桶被称为configur
 ./gradlew :app:dependencies
 ```
 
+- 添加依赖写法
+
 ```kotlin
 dependencies {
+    // GOOD: single-string notation
     implementation("org.springframework.boot:spring-boot-starter-web:4.2.0")
+
     // 分开这样写
+    // BAD: map notation
+    // Gradle 9.1.0 开始标记废弃，Gradle 10 开始不能这么写了
+    implementation(group = "com.google.guava", name = "guava", version = "32.1.2-jre")
     implementation("org.springframework.boot", "spring-boot-starter-web", "4.2.0")
+    
     // 始终使用最新版本，不推荐
     implementation("org.springframework.boot:spring-boot-starter-web:+")
     implementation("org.springframework.boot", "spring-boot-starter-web", "+")
@@ -871,81 +879,6 @@ dependencies {
 configuration.all() {
     Configuration configuration -> configuration.resolutionStrategy.failOnVersionConflict()
 }
-```
-
-## Gradle插件
-
-### 脚本插件
-
-- 本质是一个脚本文件，它是模块化的基础，可以通过它来做依赖的版本管控
-
-- 自定义一个xxx.gradle文件，然后在build.gradle引入进来
-
-```groovy
-apply from: "xxx.gradle"
-```
-
-### 内部插件
-
-- 对象插件，就是实现了org.gradle.api.Plugin接口的插件，每个Java Gradle插件都有一个plugin id
-
-```groovy
-// dsl写法
-plugins {
-    id 'java'
-}
-
-// apply的map具名参数写法，value可以是插件id、插件的全限定类名、插件的类名（插件所在类的包已经被引入的情况）
-apply plugin:'java'
-
-// apply的闭包写法
-apply {
-    plugin 'java'
-}
-```
-
-### 第三方插件
-
-```groovy
-// 这种写法必须保证插件已经被托管了，否则要用传统方式
-plugins {
-    id 'org.springframe.boot' version '2.4.1'
-}
-
-// 传统方式，要求这个buildscript要在文件开头
-buildscript {
-    ext {
-        // 定义版本
-        v="3.2.0"
-    }
-    repositories {
-        // 插件从哪里下载
-    }
-    dependencies {
-        // 引入插件插件gav
-        classpath("g:a:${v}")
-    }
-}
-
-apply plugin: "io.spring.dependency-management"
-```
-
-### 用户自定义插件
-
-- 创建buildSrc目录，它是Gradle默认的插件目录
-    - 新建gradle模块，模块名为buildSrc
-    - 只保留里面的build文件夹、src目录和build.gradle文件
-    - 项目根目录settings.gradle中对buildSrc的声明删了
-
-```groovy
-// 实现接口
-class MyPlugin implements Plugin<Project> {
-    void apply(Project project) {
-        // todo
-    }
-}
-// 应用插件
-apply plugin: MyPlugin
 ```
 
 ## buildSrc模块
@@ -2333,3 +2266,497 @@ Gradle会按定义的顺序，分别将doFirst和doLast添加到任务操作列�
 你的自定义任务将出现在一个整洁的类别
 
 并清楚地解释它的作用，而不是被埋在“其他”类别里面
+
+## 插件
+
+- 插件有三种可用方式
+    - 核心插件：Gradle开发和维护一组核心插件
+    - 社区插件：在远程仓库共享的Gradle插件（如Maven或Gradle Plugin Portal）
+    - 自定义插件：Gradle允许用户使用Gradle API自定义插件
+
+核心插件是Gradle发行版的一部分，可以在构建脚本中通过插件名来应用
+
+```kotlin
+plugins {
+    id("java")
+}
+```
+
+非核心插件必须在应用之前解析，它们在构建脚本中通过id和version标识
+
+```kotlin
+plugins {
+    id("com.gradleup.shadow") version "8.3.4"
+}
+```
+
+非核心插件的位置根据需要在settings文件中指定、在includeBuild()中指定或在buildSrc中指定
+
+```kotlin
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+    }
+}
+```
+
+### 应用插件
+
+#### 使用plugins块应用插件
+
+作用：将插件应用到一个项目中
+
+plugins块配置PluginDependenciesSpec的一个实例
+
+Gradle核心插件提供了短插件名称，例如JavaPlugin的是java
+
+可以使用核心插件短名称来应用它，但是不推荐
+
+```kotlin
+plugins {
+    // 通过名称，不推荐
+    java
+    // 通过id，推荐
+    id("java")
+}
+```
+
+所有非核心插件必须使用全限定插件id
+
+```kotlin
+plugins {
+    id("org.springframework.boot") version "4.2.0"
+}
+```
+
+##### plugins块限制
+
+plugins块和apply()是不同的
+
+- plugins块只能在build.gradle(.kts)和settings.gradle(.kts)中使用，并且必须定义在其它块之前
+- plugins块也必须是顶级语句，例如：不能嵌套在if或for里面
+
+#### 使用subprojects块allprojects块应用插件
+
+作用：将插件应用到部分或所有子项目中，但不应用到根项目中
+
+plugins块的默认行为是立即解析并应用插件
+
+而你可以使用`apply false`,告诉Gradle不要将插件应用到当前项目
+
+然后，在子项目的构建脚本中使用plugins块时，就可以省略该插件版本声明了
+
+- 根项目
+
+```kotlin
+// settings.gradle.kts
+include("subproject-a")
+
+// settings.gradle.kts 或 build.gradle.kts
+// 记得放文件最开始
+plugins {
+    // 不应用插件到当前项目，根据需要在子项目中显示声明从而应用
+    id("org.springframework.boot") version "4.2.0" apply false
+}
+
+allprojects {
+    // 应用到所有项目，包括根项目
+    plugins.apply("java")
+}
+
+subprojects {
+    // 应用到所有子项目，不包括跟项目
+    plugins.apply("java-library")
+}
+```
+
+- 子项目
+
+```kotlin
+// subproject-a/build.gradle.kts
+plugins {
+    // 不用写版本
+    id("org.springframework.boot")
+}
+```
+
+#### 应用buildSrc中的自定义插件
+
+- buildSrc
+
+```java
+// 自定义插件
+package com.handle.plugin;
+
+import org.gradle.api.Plugin;
+import org.gradle.api.Project;
+
+public class MyPlugin implements Plugin<Project> {
+    public void apply(Project project) {
+        System.out.println("应用了MyPlugin！");
+    }
+}
+```
+
+```kotlin
+// buildSrc/build.gradle.kts
+plugins {
+    // 应用 java-gradle-plugin 插件，这样可以使用java语言来自定义Gradle插件
+    // 通过插件短名称应用插件，而连字符“-”在 Kotlin 标识符中是非法的，因此必须使用‌反引号‌进行转义，使其成为合法的 Kotlin 标识符
+    // `java-gradle-plugin`
+    id("java-gradle-plugin")
+}
+
+gradlePlugin {
+    plugins {
+        create("myPlugins") {
+            // 定义插件id
+            id = "my-plugin"
+            implementationClass = "com.handle.plugin.MyPlugin"
+        }
+    }
+}
+```
+
+- 根项目
+
+```kotlin
+// build.gradle.kts
+plugins {
+    // 使用该插件id应用插件
+    id("my-plugin")
+}
+```
+
+#### 使用buildscript块应用插件
+
+buildscript块用来定义构建脚本自己本身要用到的库或插件、指定去哪找它们
+
+这种方法在新版本的Gradle中不太常见，因为plugins块简化了插件的使用
+
+然而，在处理自定义或非标准插件库以及库依赖时，buildscript可能是必要的
+
+```kotlin
+import org.yaml.snakeyaml.Yaml
+import java.io.File
+
+buildscript {
+    repositories {
+        maven {
+            url = uri("https://plugins.gradle.org/m2/")
+        }
+        mavenCentral()  // Where to find the plugin
+    }
+    dependencies {
+        classpath("org.yaml:snakeyaml:1.19") // The library's classpath dependency
+        classpath("com.gradleup.shadow:shadow-gradle-plugin:8.3.4") // Plugin dependency for legacy plugin application
+    }
+}
+
+// 将该插件依赖应用到当前构建脚本
+// Applies legacy Shadow plugin
+apply(plugin = "com.gradleup.shadow")
+
+// Uses the library in the build script
+val yamlContent = """
+        name: Project
+    """.trimIndent()
+val yaml = Yaml()
+val data: Map<String, Any> = yaml.load(yamlContent)
+```
+
+#### 使用遗留的apply方法应用脚本插件
+
+脚本插件是一种特别的插件，通常在同一构建脚本中编写和应用
+
+它使用遗留的apply方法进行应用
+
+```kotlin
+// build.gradle.kts
+class MyPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        println("Plugin ${this.javaClass.simpleName} applied on ${project.name}")
+        println("应用了脚本插件MyPlugin！")
+    }
+}
+
+// 应用脚本插件
+apply<MyPlugin>()
+```
+
+### 插件管理
+
+pluginManagement块用于配置插件解析的仓库，并定义在构建脚本中应用的插件的版本约束
+
+pluginManagement块可以在settings.gradle(.kts)中定义，并且必须是放在最开始
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    plugins {
+    }
+    resolutionStrategy {
+    }
+    repositories {
+    }
+}
+rootProject.name = "plugin-management"
+```
+
+也可以在初始化脚本中定义
+
+```kotlin
+settingsEvaluated {
+    pluginManagement {
+        plugins {
+        }
+        resolutionStrategy {
+        }
+        repositories {
+        }
+    }
+}
+```
+
+#### 定义插件仓库
+
+plugins块默认从Gradle Plugin Portal解析插件
+
+但是可以在pluginManagement块中的repositories块自定义
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    repositories {
+        // 查找顺序按照仓库定义顺序，找到了就不再去下一个仓库找
+        maven(url = file("./maven-repo"))
+        gradlePluginPortal()
+        ivy(url = file("./ivy-repo"))
+    }
+}
+```
+
+#### 插件版本管理
+
+pluginManagement块中的plugins块可以进行插件版本的管理
+
+与构建脚本中的plugins块不同，它可以从gradle.properties获取插件版本或通过其它加载机制加载插件版本
+
+- 定义插件版本属性
+
+```properties
+# gradle.properties
+helloPluginVersion=1.0.0
+```
+
+- 定义插件版本
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    val helloPluginVersion = providers.gradleProperty("helloPluginVersion").get()
+    plugins {
+        id("com.example.hello") version "${helloPluginVersion}"
+    }
+}
+```
+
+- 应用插件
+
+```kotlin
+// build.gradle.kts
+plugins {
+    // 不用指定版本了
+    id("com.example.hello")
+}
+```
+
+#### 插件解析规则
+
+插件解析规则允许你修改plugins块中的插件请求
+
+pluginManagement块中的resolutionStrategy用于添加插件解析规则，如更改所请求的版本或显式指定插件坐标
+
+```kotlin
+pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.namespace == "com.example") {
+                useModule("com.example:sample-plugins:1.0.0")
+            }
+        }
+    }
+    repositories {
+        maven {
+            url = uri("./maven-repo")
+        }
+        gradlePluginPortal()
+        ivy {
+            url = uri("./ivy-repo")
+        }
+    }
+}
+```
+
+#### 插件标记工件（Plugin Marker Artifacts）
+
+下面的代码将两个插件发布到maven和ivy仓库
+
+```kotlin
+plugins {
+    `java-gradle-plugin`
+    `maven-publish`
+    `ivy-publish`
+}
+
+group = "com.example"
+version = "1.0.0"
+
+gradlePlugin {
+    plugins {
+        create("hello") {
+            id = "com.example.hello"
+            implementationClass = "com.example.hello.HelloPlugin"
+        }
+        create("goodbye") {
+            id = "com.example.goodbye"
+            implementationClass = "com.example.goodbye.GoodbyePlugin"
+        }
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            url = uri(layout.buildDirectory.dir("maven-repo"))
+        }
+        ivy {
+            url = uri(layout.buildDirectory.dir("ivy-repo"))
+        }
+    }
+}
+```
+
+执行`gradle publish`来发布
+
+### 遗留的插件应用写法
+
+了解即可
+
+除了使用插件id应用插件，还有下面的写法
+
+```kotlin
+// 使用的是插件短名称
+apply(plugin = "java")
+
+// 使用的是插件的类名
+// 由于默认导入的机制，不用写全限定类名
+apply<JavaPlugin>()
+
+// 包含整个构建脚本文件
+apply(from = "other.gradle.kts")
+```
+
+### 使用版本目录
+
+- gradle/libs.versions.toml
+
+```toml
+[versions]
+groovy = "3.0.5"
+checkstyle = "8.37"
+
+[libraries]
+groovy-core = { module = "org.codehaus.groovy:groovy", version.ref = "groovy" }
+groovy-json = { module = "org.codehaus.groovy:groovy-json", version.ref = "groovy" }
+groovy-nio = { module = "org.codehaus.groovy:groovy-nio", version.ref = "groovy" }
+commons-lang3 = { group = "org.apache.commons", name = "commons-lang3", version = { strictly = "[3.8, 4.0[", prefer = "3.9" } }
+
+[bundles]
+groovy = ["groovy-core", "groovy-json", "groovy-nio"]
+
+[plugins]
+versions = { id = "com.github.ben-manes.versions", version = "0.45.0" }
+```
+
+- 通过alias方法应用插件
+
+```kotlin
+plugins {
+    id("java-library")
+    alias(libs.plugins.versions)
+}
+```
+
+### 脚本插件
+
+- 本质是一个脚本文件，它是模块化的基础，可以通过它来做依赖的版本管控
+
+- 自定义一个xxx.gradle文件，然后在build.gradle引入进来
+
+```groovy
+apply from: "xxx.gradle"
+```
+
+### 内部插件
+
+- 对象插件，就是实现了org.gradle.api.Plugin接口的插件，每个Java Gradle插件都有一个plugin id
+
+```groovy
+// dsl写法
+plugins {
+    id 'java'
+}
+
+// apply的map具名参数写法，value可以是插件id、插件的全限定类名、插件的类名（插件所在类的包已经被引入的情况）
+apply plugin:'java'
+
+// apply的闭包写法
+apply {
+    plugin 'java'
+}
+```
+
+### 第三方插件
+
+```groovy
+// 这种写法必须保证插件已经被托管了，否则要用传统方式
+plugins {
+    id 'org.springframe.boot' version '2.4.1'
+}
+
+// 传统方式，要求这个buildscript要在文件开头
+buildscript {
+    ext {
+        // 定义版本
+        v="3.2.0"
+    }
+    repositories {
+        // 插件从哪里下载
+    }
+    dependencies {
+        // 引入插件插件gav
+        classpath("g:a:${v}")
+    }
+}
+
+apply plugin: "io.spring.dependency-management"
+```
+
+### 用户自定义插件
+
+- 创建buildSrc目录，它是Gradle默认的插件目录
+    - 新建gradle模块，模块名为buildSrc
+    - 只保留里面的build文件夹、src目录和build.gradle文件
+    - 项目根目录settings.gradle中对buildSrc的声明删了
+
+```groovy
+// 实现接口
+class MyPlugin implements Plugin<Project> {
+    void apply(Project project) {
+        // todo
+    }
+}
+// 应用插件
+apply plugin: MyPlugin
+```
