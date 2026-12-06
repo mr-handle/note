@@ -2302,6 +2302,28 @@ pluginManagement {
 
 ### 应用插件
 
+- 当你应用一个插件时，它通常会做以下一件或两件事
+    - 将任务添加到构建中——插件通常会公开执行特定操作的任务，例如maven发布插件添加publishToMavenLocal任务
+    - 应用行为和约定——例如java插件创建main和test source sets，并为编译和测试Java代码应用合理的默认值
+
+大多数插件都提供DSL块，你可以用它来微调它们的任务的默认行为
+
+例如，java插件允许你配置test任务如何运行、java参数如何设置
+
+```kotlin
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform {
+        includeEngines("junit-vintage")
+        // excludeEngines("junit-jupiter")
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+```
+
 #### 使用plugins块应用插件
 
 作用：将插件应用到一个项目中
@@ -2687,6 +2709,36 @@ plugins {
     alias(libs.plugins.versions)
 }
 ```
+
+### 插件类型
+
+Gradle支持三种插件类型：初始化插件、设置插件、项目插件，每种类型都应用在不同的构建生命周期中
+
+- 初始化插件
+    - 全局应用于所有构建，从`~/.gradle/init.gradle(.kts)`加载，或通过命令行参数`--init-script`指定
+    - 在构建开始之前配置Gradle运行时
+    - 实现`Plugin<Gradle>`接口
+
+- 设置插件
+    - 应用于settings文件
+    - 配置构建布局，例如包含哪些项目或如何解析插件
+    - 实现`Plugin<Settings>`接口
+
+- 项目插件
+    - 应用于build文件
+    - 配置任务，依赖和项目特定的行为
+    - 实现`Plugin<Project>`接口
+
+### 插件来源
+
+Gradle插件有三种来源：
+    - Gradle发行版自身
+    - 外部社区来源（以二进制jar形式发行）
+    - 自己在构建中定义的插件，Gradle提供两种主要方式创建自定义插件
+        - 二进制插件
+            - 以.gradle(.kts)文件形式存在，在构建期间自动编译，适合捆绑简单的约定
+        - 预编译脚本插件
+            - 通常用java、kotlin、groovy编写，打包为jar，可以发布到指定仓库
 
 ### 脚本插件
 
