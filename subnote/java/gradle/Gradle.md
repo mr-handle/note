@@ -2736,11 +2736,77 @@ Gradle插件有三种来源：
     - 外部社区来源（以二进制jar形式发行）
     - 自己在构建中定义的插件，Gradle提供两种主要方式创建自定义插件
         - 二进制插件
-            - 以.gradle(.kts)文件形式存在，在构建期间自动编译，适合捆绑简单的约定
+           - 通常用java、kotlin、groovy编写，打包为jar，可以发布到指定仓库
         - 预编译脚本插件
-            - 通常用java、kotlin、groovy编写，打包为jar，可以发布到指定仓库
+            - 以.gradle(.kts)文件形式存在，在构建期间自动编译，适合捆绑简单的约定
 
-### 脚本插件
+### 创建插件
+
+#### 预编译脚本插件
+
+- 定义插件
+
+```kotlin
+// buildSrc/src/main/kotlin/java-library-convention.gradle.kts
+plugins {
+    `java-library`
+    checkstyle
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+checkstyle {
+    maxWarnings = 0
+    // ...
+}
+
+tasks.withType<JavaCompile> {
+    options.isWarnings = true
+    // ...
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13")
+    // ...
+}
+```
+
+- 应用插件
+
+```kotlin
+plugins {
+    `java-library-convention`
+}
+```
+
+##### 使用buildSrc定义插件
+
+```text
+.
+└── buildSrc
+    ├── build.gradle.kts
+    └── src
+       └── main
+          └── kotlin
+             └── myproject.java-conventions.gradle.kts
+```
+
+##### 使用build-logic定义插件
+
+```text
+build-logic
+├── settings.gradle.kts
+├── build.gradle.kts
+└── src
+   └── main
+      └── kotlin
+         └── myproject.java-conventions.gradle.kts
+```
+
+##### 以前的旧版本的gradle的笔记
 
 - 本质是一个脚本文件，它是模块化的基础，可以通过它来做依赖的版本管控
 
@@ -2748,6 +2814,318 @@ Gradle插件有三种来源：
 
 ```groovy
 apply from: "xxx.gradle"
+```
+
+#### 二进制插件
+
+二进制插件是一种用编译语言实现并打包为JAR文件的插件
+
+二进制插件必须实现Plugin接口
+
+```kotlin
+// 实现Plugin接口
+abstract class SamplePlugin : Plugin<Project> {
+    // 重写apply方法
+    override fun apply(project: Project) {
+        project.tasks.register("ScriptPlugin") {
+            doLast {
+                println("Hello world from the build file!")
+            }
+        }
+    }
+}
+
+// 应用插件
+apply<SamplePlugin>()
+```
+
+##### 开发二进制插件
+
+- Gradle二进制插件有3个组件类
+    - Plugin类
+        - 角色：插件的入口
+        - 描述：实现Plugin接口，定义应用插件的时候做什么事情，通常涉及注册任务或修改项目配置
+    - Extension接口
+        - 角色：插件的配置
+        - 描述：保存用户通过构建脚本提供的配置数据
+    - Task类
+        - 角色：插件的行为
+        - 描述：可以继承DefaultTask，实现当任务运行时执行的逻辑，插件通常会注册一个任务并将其与从Extension类得到的值连接起来
+
+在Gradle中创建插件时，你很可能会提供用户可以运行的任务和用户可以用来配置插件的DSL块
+
+- 构建脚本
+
+```kotlin
+plugins {
+    // 设置在Java中进行插件开发所需的各种配置
+    id("java-gradle-plugin")
+}
+
+group = "com.handle"
+version = "1.0-SNAPSHOT"
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation(platform("org.junit:junit-bom:6.0.0"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+// 这是java-gradle-plugin插件的配置
+gradlePlugin {
+    plugins {
+        create("scwac") {
+            // 其它项目应用这个插件就用这个id
+            id = "com.handle.scwac"
+            implementationClass = "com.handle.plugin.SCWACPlugin"
+        }
+    }
+}
+```
+
+- Extension
+
+```java
+public interface SCWACExtension {
+    // 在这里定义输入属性，记得用懒加载属性
+    RegularFileProperty getFatJar();
+}
+```
+
+- Task
+
+```java
+public abstract class SCWACTask extends DefaultTask {
+    // @InputFile和@OutputFile告诉Gradle去追踪这些属性变化，以用于增量构建和缓存判断
+    @InputFile
+    public abstract RegularFileProperty getFatJar();
+
+    @OutputFile
+    public abstract DirectoryProperty getExtractDirectory();
+
+    // 任务逻辑
+    @TaskAction
+    public void extractFatJar() {
+        File fatJar = getFatJar().getAsFile()
+                                 .get();
+
+        // 命令参数列表
+        List<String> command = new ArrayList<>();
+        command.add("java");
+        command.add("-Djarmode=tools");
+        command.add("-jar");
+        command.add("app.jar");
+        // command.add(fatJar.getName());
+        command.add("extract");
+        command.add("--destination");
+        command.add("app");
+        ProcessBuilder processBuilder = new ProcessBuilder(command);
+        processBuilder.inheritIO();
+        try (Process process = processBuilder.start()) {
+            // 等待子进程结束
+            process.waitFor();
+        } catch (IOException | InterruptedException e) {
+            throw new RuntimeException("解压fat jar异常", e);
+        }
+    }
+
+    @TaskAction
+    public void generateJre() {
+
+    }
+
+    @TaskAction
+    public void generateExecuteScript() {
+
+    }
+}
+```
+
+- Plugin
+
+```java
+public class SCWACPlugin implements Plugin<Project> {
+    // 重写apply方法，该方法会在应用插件到项目时（通过build.gradle(.kts)）调用
+    @Override
+    public void apply(Project project) {
+        // 注册extension
+        SCWACExtension extension = project.getExtensions()
+                                          // 这里的name也是DSL块的名称
+                                          // DSL块的属性会保存到这个SCWACExtension实例中
+                                          .create("sCWACExtension", SCWACExtension.class);
+        // 注册任务
+        project.getTasks()
+               .register("extractFatJar", SCWACTask.class, task -> {
+                   // 配置任务
+                   // fatJar属性从extension中的对应属性得到
+                   task.getFatJar()
+                       .convention(extension.getFatJar());
+                   task.getExtractDirectory()
+                       .convention(project.getLayout()
+                                          .getBuildDirectory()
+                                          .dir("app"));
+               });
+    }
+}
+```
+
+- 单元测试
+
+```java
+@Test
+public void test() {
+    // 创建一个Project实例
+    Project project = ProjectBuilder.builder()
+
+                                    .build();
+    // 应用插件
+    project.getPlugins()
+            .apply("com.handle.scwac");
+    // 验证插件是否已经应用，且任务是否存在
+    Assertions.assertNotNull(project.getTasks()
+                                    .findByName("extractFatJar"));
+}
+```
+
+- 功能测试
+
+```kotlin
+// 在原来的构建脚本上添加
+// functionalTest 配置
+val functionalTestSourceSet = sourceSets.create("functionalTest") {}
+
+configurations["functionalTestImplementation"].extendsFrom(configurations["testImplementation"])
+configurations["functionalTestRuntimeOnly"].extendsFrom(configurations["testRuntimeOnly"])
+
+val functionalTest = tasks.register<Test>("functionalTest") {
+    description = "Runs functional tests."
+    group = "verification"
+    testClassesDirs = functionalTestSourceSet.output.classesDirs
+    classpath = functionalTestSourceSet.runtimeClasspath
+    useJUnitPlatform()
+}
+
+gradlePlugin.testSourceSets.add(functionalTestSourceSet)
+
+tasks.check {
+    dependsOn(functionalTest)
+}
+```
+
+```java
+// src/functionalTest/java/com/handle/plugin/SCWACPluginTest.java
+public class SCWACPluginTest {
+    @TempDir
+    File projectDir;
+
+    // Helper to get reference to settings.gradle.kts in the temp project
+    private File getSettingsFile() {
+        return new File(projectDir, "settings.gradle.kts");
+    }
+
+    // Helper to get reference to build.gradle.kts in the temp project
+    private File getBuildFile() {
+        return new File(projectDir, "build.gradle.kts");
+    }
+
+    // Create minimal build and settings files before each test
+    @BeforeEach
+    void setup() throws IOException {
+        // Empty settings.gradle
+        Files.writeString(getSettingsFile().toPath(), "");
+
+        // Apply the plugin and configure the extension in build.gradle
+        Files.writeString(getBuildFile().toPath(), """
+                plugins {
+                    id("com.handle.scwac")
+                }
+                scwac {
+                    fatJar = file("/path/to/app.jar");
+                }
+                """);
+    }
+
+    @Test
+    public void test() {
+        // 通过GradleRunner执行extractFatJar任务
+        BuildResult result = GradleRunner.create()
+                                         .withProjectDir(projectDir)
+                                         .withPluginClasspath()
+                                         .withArguments("extractFatJar")
+                                         .build();
+        // Assertions.assertEquals(TaskOutcome.SUCCESS, result.getOutput());
+        System.out.println(result.getOutput());
+    }
+}
+```
+
+#### 消费者项目
+
+除了新建一个项目来创建插件外，还可以用下面的项目结构创建插件
+
+```text
+.
+├── settings.gradle.kts // Include custom plugin
+├── build.gradle.kts    // Applies custom plugin
+│
+└── plugin
+    ├── settings.gradle.kts
+    ├── build.gradle.kts
+    └── src
+       ...
+```
+
+```kotlin
+// 根项目 settings.gradle.kts
+rootProject.name = "consumer"
+
+includeBuild("plugin")
+```
+
+```kotlin
+// 根项目 build.gradle.kts
+plugins {
+    id("com.handle.scwac")
+}
+
+scwac {
+    fatJar = file("/path/to/app.jar");
+}
+```
+
+#### 发布二进制插件
+
+maven-publish插件：可以发布jar、库、插件
+
+- 在上面的项目添加 maven-publish插件
+
+- 发布配置
+
+```kotlin
+publishing {
+    repositories {
+        // 发布到本地maven仓库
+        mavenLocal()
+        // 发布到指定maven仓库
+        maven {
+            url = uri("${layout.projectDirectory}/publish")
+        }
+    }
+}
+```
+
+- 执行发布任务
+
+```sh
+./gradlew publish
 ```
 
 ### 内部插件
