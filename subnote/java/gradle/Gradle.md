@@ -384,6 +384,12 @@ Gradle会实例化一个`project`对象
     - description 项目描述
     - layout 通过此对象的属性可以访问项目中的各种关键位置
 
+```kotlin
+// build/app的规范化的绝对路径
+// dir里面定义子目录
+layout.buildDirectory.dir("app").get().toString()
+```
+
 ### 添加插件
 
 Gradle建立在一个灵活的插件系统上
@@ -2865,10 +2871,6 @@ plugins {
 group = "com.handle"
 version = "1.0-SNAPSHOT"
 
-repositories {
-    mavenCentral()
-}
-
 dependencies {
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -2882,10 +2884,11 @@ tasks.test {
 // 这是java-gradle-plugin插件的配置
 gradlePlugin {
     plugins {
-        create("scwac") {
+        create("release") {
             // 其它项目应用这个插件就用这个id
-            id = "com.handle.scwac"
-            implementationClass = "com.handle.plugin.SCWACPlugin"
+            id = "com.handle.release"
+            // 插件全限定类名
+            implementationClass = "com.handle.plugin.ReleasePlugin"
         }
     }
 }
@@ -2894,57 +2897,60 @@ gradlePlugin {
 - Extension
 
 ```java
-public interface SCWACExtension {
+public interface ExtractFatJarExtension {
     // 在这里定义输入属性，记得用懒加载属性
-    RegularFileProperty getFatJar();
+    RegularFileProperty getFatJarFile();
+
+    DirectoryProperty getOutputPath();
 }
 ```
 
 - Task
 
 ```java
-public abstract class SCWACTask extends DefaultTask {
+// 由于任务只是执行简单的命令行，继承Exec就行了
+public abstract class ExtractFatJarTask extends Exec {
     // @InputFile和@OutputFile告诉Gradle去追踪这些属性变化，以用于增量构建和缓存判断
     @InputFile
-    public abstract RegularFileProperty getFatJar();
+    @Optional
+    public abstract RegularFileProperty getFatJarFile();
 
-    @OutputFile
-    public abstract DirectoryProperty getExtractDirectory();
+    // 不要创建默认目录，否则第二次执行任务会创建不了该目录
+    @OutputDirectory
+    public abstract DirectoryProperty getOutputPath();
 
-    // 任务逻辑
+    // 任务逻辑，注意每个任务类写一个@TaskAction的方法就可以了，写多个会怎么样还没理清楚
     @TaskAction
     public void extractFatJar() {
-        File fatJar = getFatJar().getAsFile()
-                                 .get();
+        String fatJarPath;
+        if (getFatJarFile().isPresent()) {
+            try {
+                fatJarPath = getFatJarFile().get().getAsFile().getCanonicalPath();
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        } else {
+            fatJarPath = "app.jar";
+        }
+
+        String outputPath = "";
+        try {
+            if (getOutputPath().isPresent()) {
+                outputPath = getOutputPath().get().getAsFile().getCanonicalPath();
+            }
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
 
         // 命令参数列表
         List<String> command = new ArrayList<>();
-        command.add("java");
-        command.add("-Djarmode=tools");
-        command.add("-jar");
-        command.add("app.jar");
-        // command.add(fatJar.getName());
-        command.add("extract");
-        command.add("--destination");
-        command.add("app");
-        ProcessBuilder processBuilder = new ProcessBuilder(command);
-        processBuilder.inheritIO();
-        try (Process process = processBuilder.start()) {
-            // 等待子进程结束
-            process.waitFor();
-        } catch (IOException | InterruptedException e) {
-            throw new RuntimeException("解压fat jar异常", e);
-        }
-    }
+        command.add("sh");
+        command.add(FileUtil.createTempFileFromResource(this.getClass(), "extractFatJar.sh"));
+        command.add(fatJarPath);
+        command.add(outputPath);
 
-    @TaskAction
-    public void generateJre() {
-
-    }
-
-    @TaskAction
-    public void generateExecuteScript() {
-
+        // 继承Exec用commandLine执行能打印echo的输出，ProcessBuilder则不打印
+        commandLine(command);
     }
 }
 ```
@@ -2952,27 +2958,26 @@ public abstract class SCWACTask extends DefaultTask {
 - Plugin
 
 ```java
-public class SCWACPlugin implements Plugin<Project> {
+public class ReleasePlugin implements Plugin<Project> {
     // 重写apply方法，该方法会在应用插件到项目时（通过build.gradle(.kts)）调用
     @Override
     public void apply(Project project) {
         // 注册extension
-        SCWACExtension extension = project.getExtensions()
-                                          // 这里的name也是DSL块的名称
-                                          // DSL块的属性会保存到这个SCWACExtension实例中
-                                          .create("sCWACExtension", SCWACExtension.class);
+        ExtractFatJarExtension extractFatJarExtension = project.getExtensions()
+                // 这里的name也是DSL块的名称
+                // DSL块的属性会保存到这个Extension实例中
+                .create("extractFatJar", ExtractFatJarExtension.class);
         // 注册任务
-        project.getTasks()
-               .register("extractFatJar", SCWACTask.class, task -> {
-                   // 配置任务
-                   // fatJar属性从extension中的对应属性得到
-                   task.getFatJar()
-                       .convention(extension.getFatJar());
-                   task.getExtractDirectory()
-                       .convention(project.getLayout()
-                                          .getBuildDirectory()
-                                          .dir("app"));
-               });
+        project.getTasks().register("extractFatJar", ExtractFatJarTask.class, task -> {
+            task.setDescription("Extract a fat jar.");
+            task.setGroup(DEFAULT_GROUP);
+            // 配置任务
+            // 属性从extension中的对应属性得到
+            task.getFatJarFile().convention(extractFatJarExtension.getFatJarFile());
+            task.getOutputPath().convention(extractFatJarExtension.getOutputPath());
+        });
+
+        // 还可以注册其它任务
     }
 }
 ```
@@ -2983,15 +2988,11 @@ public class SCWACPlugin implements Plugin<Project> {
 @Test
 public void test() {
     // 创建一个Project实例
-    Project project = ProjectBuilder.builder()
-
-                                    .build();
+    Project project = ProjectBuilder.builder().build();
     // 应用插件
-    project.getPlugins()
-            .apply("com.handle.scwac");
+    project.getPlugins().apply("com.handle.release");
     // 验证插件是否已经应用，且任务是否存在
-    Assertions.assertNotNull(project.getTasks()
-                                    .findByName("extractFatJar"));
+    Assertions.assertNotNull(project.getTasks().findByName("extractFatJar"));
 }
 ```
 
@@ -3071,6 +3072,8 @@ public class SCWACPluginTest {
 
 除了新建一个项目来创建插件外，还可以用下面的项目结构创建插件
 
+这样一来就没有functionalTest的复杂配置，插件开发、测试、验证一条龙
+
 ```text
 .
 ├── settings.gradle.kts // Include custom plugin
@@ -3093,6 +3096,7 @@ includeBuild("plugin")
 ```kotlin
 // 根项目 build.gradle.kts
 plugins {
+    // 注意是没有版本的
     id("com.handle.scwac")
 }
 
@@ -3126,6 +3130,22 @@ publishing {
 
 ```sh
 ./gradlew publish
+```
+
+#### 引入maven本地仓库的插件
+
+```kotlin
+// settings
+pluginManagement {
+    repositories {
+        mavenLocal()
+    }
+}
+
+// build
+plugins {
+    id("java")
+}
 ```
 
 ### 内部插件

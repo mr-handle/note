@@ -891,6 +891,41 @@ try (InputStream inputStream = Application.class.getClassLoader().getResourceAsS
 }
 ```
 
+#### 写文件
+
+```java
+File file = Paths.get(outputPath, "myScript.sh")
+                              .toFile();
+
+// 定义文件权限
+Set<PosixFilePermission> permissions = new HashSet<>();
+permissions.add(PosixFilePermission.OWNER_READ);
+permissions.add(PosixFilePermission.OWNER_WRITE);
+permissions.add(PosixFilePermission.OWNER_EXECUTE);
+
+// 写字节流
+try (BufferedOutputStream outputStream = new BufferedOutputStream(new FileOutputStream(file))) {
+    // 设置文件权限
+    Files.setPosixFilePermissions(file.toPath(), permissions);
+
+    outputStream.write(fileContent.getBytes(StandardCharsets.UTF_8));
+    outputStream.flush();
+} catch (IOException e) {
+    throw new RuntimeException(e);
+}
+
+// 写字符流
+try (BufferedWriter bufferedWriter = new BufferedWriter(new FileWriter(file, StandardCharsets.UTF_8))) {
+    // 设置文件权限
+    Files.setPosixFilePermissions(file.toPath(), permissions);
+
+    bufferedWriter.write(fileContent);
+    bufferedWriter.flush();
+} catch (IOException e) {
+    throw new RuntimeException(e);
+}
+```
+
 ### Java数据类型
 
 #### 基本数据类型和对应的包装类型
@@ -4603,6 +4638,16 @@ try {
     } else {
         System.out.println("command executed failed，exit code: " + exitCode);
     }
+} catch (IOException | InterruptedException e) {
+    throw new RuntimeException(e);
+}
+
+//  简短一点
+ProcessBuilder processBuilder = new ProcessBuilder(command);
+processBuilder.inheritIO();
+try (Process process = processBuilder.start()) {
+    // 等待子进程结束
+    process.waitFor();
 } catch (IOException | InterruptedException e) {
     throw new RuntimeException(e);
 }
