@@ -175,6 +175,7 @@ gradle init
             - gradle-wrapper.properties
                 - 这个文件包含Gradle Wrapper的配置属性
                 - 比如发行版URL（从哪里下载Gradle）和发行版类型（ZIP或TARBALL）
+        - libs.versions.toml 版本目录，它在中心位置为依赖项定义一组版本
     - gradlew，包装器在非Windows系统的启动脚本
         - 这是一个shell脚本（基于unix的系统）
         - 它作为gradle-wrapper.jar的包装器
@@ -265,8 +266,13 @@ gradle --stop
 gradle compileJava --console=verbose
 
 # 有些选项是开关形式的，并且具有相反的形式，例如，启用或禁用构建缓存
+# 想要永久启用，添加org.gradle.caching=true 到 gradle.properties文件
 gradle build --build-cache
 gradle build --no-build-cache
+
+# 显示任务列表
+# --all 包括默认隐藏的内部任务和生命周期任务
+gradlew tasks [--all]
 ```
 
 - 其它命令
@@ -342,6 +348,7 @@ pluginManagement {
 // 全局依赖仓库
 dependencyResolutionManagement {
     // 这种写法目前还在孵化阶段，没孵化出来可能未来会移除
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         maven {
             setUrl("https://maven.aliyun.com/repository/public")
@@ -701,23 +708,30 @@ Gradle User Home在Linux的默认目录：`~/.gradle`，可以通过环境变量
     - [bundles] 定义一组依赖
     - [plugins] 定义插件
 
-在项目根目录创建文件：gradle/lib .versions.toml
+在项目根目录创建文件：gradle/libs.versions.toml
 
 ```toml
 [versions]
 guava = "32.1.2-jre"
+junit-jupiter = "5.11.3"
 juneau = "8.2.0"
 
 [libraries]
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
 juneau-marshall = { group = "org.apache.juneau", name = "juneau-marshall", version.ref = "juneau" }
 ```
 
-添加依赖
+- 然后就可以通过`libs`访问器添加这些依赖
 
 ```kotlin
 dependencies {
     implementation(libs.guava)
+
+    // 由于连字符“-”是特殊字符，要变成“.”
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
     api(libs.juneau.marshall)
 }
 ```
@@ -1035,6 +1049,12 @@ plugins {
 ./gradlew compileJava --no-build-cache
 ```
 
+构建缓存所在目录：`~/.gradle/caches/`
+
+Gradle会定期清除本地构建缓存目录（最近没有使用）
+
+远程缓存：Gradle提供了一个免费的Docker镜像（只有一个构建缓存节点），对于生产级部署，官方推荐Develocity
+
 ## 构建扫描
 
 构建扫描是运行构建时捕获的元数据的表示形式
@@ -1166,6 +1186,10 @@ publishing {
 ```
 
 如果使用的是idea，就可以在右边gradle面板的publishing里面看到publishing任务，执行就可以了
+
+如果只发布到maven本地仓库，执行publishToMavenLocal任务就可以了
+
+publishToMavenLocal任务构建POM文件和要发布的工件，然后将它们安装到本地Maven本地仓库
 
 ## Gradle单项目
 
@@ -2053,7 +2077,7 @@ tasks.register("hello") {
 
 除了插件提供的任务和自定义任务外
 
-Gradle也提供了一些内置的任务类型，如：Copy、Delete等
+Gradle也提供了一些内置的任务类型，如：Copy、Delete、Exec、Zip等
 
 ```kotlin
 tasks.register<Copy>("myCopy") {
@@ -2851,7 +2875,7 @@ apply<SamplePlugin>()
     - Plugin类
         - 角色：插件的入口
         - 描述：实现Plugin接口，定义应用插件的时候做什么事情，通常涉及注册任务或修改项目配置
-    - Extension接口
+    - Extension接口（可以没有）
         - 角色：插件的配置
         - 描述：保存用户通过构建脚本提供的配置数据
     - Task类
@@ -2963,6 +2987,7 @@ public class ReleasePlugin implements Plugin<Project> {
     @Override
     public void apply(Project project) {
         // 注册extension
+        // 告诉Gradle去创建extension并使其可以在构建脚本中使用配置块配置extension中的属性
         ExtractFatJarExtension extractFatJarExtension = project.getExtensions()
                 // 这里的name也是DSL块的名称
                 // DSL块的属性会保存到这个Extension实例中
@@ -3209,4 +3234,93 @@ class MyPlugin implements Plugin<Project> {
 }
 // 应用插件
 apply plugin: MyPlugin
+```
+
+## Dataflow Action
+
+Dataflow Actions是Gradle最新的推荐方式，用于响应构建生命周期和处理构建范围内的事件
+
+它们优于BuildListener等旧方法，因为它们与配置缓存完全兼容，从而实现更快、更可靠的构建
+
+FlowAction是一个声明性的、孤立的、惰性的工作单元，它响应特定的事件而运行，比如构建完成
+
+### Dataflow API
+
+- Dataflow API的关键组件是
+    - `FlowScope` 一个允许你注册在特定条件下触发的FlowAction的服务
+    - `FlowAction<T>` 实现的接口，用于定义运行的实际逻辑
+    - `FlowParameters` 为FlowAction的所有输入提供的容器
+
+### 创建一个Dataflow Action
+
+- 创建Extension
+
+```java
+public interface ReleaseExtension {
+    // 在这里定义输入属性，记得用懒加载属性
+    Property<String> getP();
+
+    Property<Boolean> getBuildFailed();
+}
+```
+
+- 创建FlowAction类
+
+```java
+public abstract class ReleaseBuildFlowAction implements FlowAction<ReleaseBuildFlowAction.Params> {
+    private static final Logger LOGGER = Logging.getLogger(ReleaseBuildFlowAction.class);
+
+    // 定义FlowAction的入参
+    public static abstract class Params implements FlowParameters {
+        @Input
+        public abstract Property<String> getP();
+
+        @Input
+        public abstract Property<Boolean> getBuildFailed();
+    }
+
+    // 在构建结束时自动运行
+    @Override
+    public void execute(Params parameters) {
+        // 下面是LOGGER的方法的使用例子
+        LOGGER.lifecycle("{}", parameters.getP().get());
+        LOGGER.error("{}", parameters.getBuildFailed().get());
+    }
+}
+```
+
+- 注册FlowAction
+
+```java
+public abstract class ReleasePlugin implements Plugin<Project> {
+    @Inject
+    public abstract FlowScope getFlowScope();
+
+    @Inject
+    public abstract FlowProviders getFlowProviders();
+
+    // 重写apply方法，该方法会在应用插件到项目时（通过build.gradle(.kts)）调用
+    @Override
+    public void apply(Project project) {
+        // 注册任务，省略
+
+        // 注册extension
+        ReleaseExtension releaseExtension = project.getExtensions()
+                // 这里的name也是DSL块的名称
+                // DSL块的属性会保存到这个Extension实例中
+                .create("release", ReleaseExtension.class);
+
+        // 在Plugin中注册Dataflow Action
+        // 使用Dataflow API连接到构建生命周期
+        // getFlowScope() 用来注册Dataflow Action
+        // always 作用域意味着它将在每次构建后运行，不管结果如何
+        // getFlowProviders()通过buildWorkResult provider提供对构建数据的访问，例如它是否成功或失败
+        getFlowScope().always(ReleaseBuildFlowAction.class, spec -> {
+            spec.getParameters().getP().convention(releaseExtension.getP());
+            spec.getParameters()
+                    .getBuildFailed()
+                    .set(getFlowProviders().getBuildWorkResult().map(it -> it.getFailure().isPresent()));
+        });
+    }
+}
 ```
