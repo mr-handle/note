@@ -2908,6 +2908,7 @@ tasks.test {
 // 这是java-gradle-plugin插件的配置
 gradlePlugin {
     plugins {
+        // 写法一，传统
         create("release") {
             // 其它项目应用这个插件就用这个id
             id = "com.handle.release"
@@ -2915,6 +2916,16 @@ gradlePlugin {
             implementationClass = "com.handle.plugin.ReleasePlugin"
         }
     }
+    // 写法二，更精简
+    plugins.create("release") {
+        // 其它项目应用这个插件就用这个id
+        id = "com.handle.release"
+        // 插件全限定类名
+        implementationClass = "com.handle.plugin.ReleasePlugin"
+    }
+
+    // 多个插件写多个plugins.create
+    plugins.create("other") {}
 }
 ```
 
@@ -3122,10 +3133,69 @@ includeBuild("plugin")
 // 根项目 build.gradle.kts
 plugins {
     // 注意是没有版本的
-    id("com.handle.scwac")
+    id("com.handle.release")
 }
 
-scwac {
+// 配置块
+release {
+    fatJar = file("/path/to/app.jar");
+}
+```
+
+#### 消费者项目2
+
+消费者项目除了上面的结构外，还可以是下面的结构
+
+```text
+.
+├── gradlew
+├── settings.gradle.kts
+├── plugin/
+└── consumer/ 
+    ├── settings.gradle.kts
+    └── build.gradle.kts
+```
+
+```kotlin
+// 根项目 settings.gradle.kts
+rootProject.name = "root"
+
+includeBuild("consumer")
+```
+
+```kotlin
+// plugin/build.gradle.kts
+plugins {
+    id("java-gradle-plugin")
+    // 注意插件项目中，如果插件有使用版本目录的写法，要改成id和版本的写法来应用插件
+    // 因为在Composite Build中, plugin项目没有权限访问根项目的 libs.versions.toml 文件
+    // alias(libs.plugins.kotlin.jvm)
+    id("org.jetbrains.kotlin.jvm") version "2.4.21"
+}
+```
+
+```kotlin
+// consumer/settings.gradle.kts
+pluginManagement {
+    // 包含plugin构建
+    includeBuild("../plugin")
+    repositories {
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = "consumer"
+```
+
+```kotlin
+// consumer/build.gradle.kts
+plugins {
+    // 注意是没有版本的
+    id("com.handle.release")
+}
+
+// 配置块
+release {
     fatJar = file("/path/to/app.jar");
 }
 ```
@@ -3146,6 +3216,10 @@ publishing {
         // 发布到指定maven仓库
         maven {
             url = uri("${layout.projectDirectory}/publish")
+        }
+        // 发布到build/publish
+        maven {
+            url = layout.buildDirectory.dir("publish").get().asFile.toURI()
         }
     }
 }
