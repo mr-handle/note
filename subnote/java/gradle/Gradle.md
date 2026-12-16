@@ -85,8 +85,8 @@ settingsEvaluated {
             maven {
                 setUrl("https://maven.aliyun.com/repository/public")
             }
-            google()
             mavenCentral()
+            google()
             gradlePluginPortal()
         }
     }
@@ -920,7 +920,8 @@ buildSrc模块不能在settings.gradle中include，它是自动加载的
 
 ```kotlin
 plugins {
-    // 这种写法没研究过，先跟着做
+    // 这是使用插件名称来应用插件的写法，只有核心插件才有这种写法
+    // 因为插件名称包含特殊字符（连字符-），因此要用反引号包裹
     `kotlin-dsl`
 }
 ```
@@ -2486,6 +2487,36 @@ buildscript块用来定义构建脚本自己本身要用到的库或插件、指
 
 这种方法在新版本的Gradle中不太常见，因为plugins块简化了插件的使用
 
+- 旧版本写法（不要再使用）
+
+```kotlin
+buildscript {
+    // 声明插件仓库，显式告诉Gradle去哪寻找插件
+    repositories {
+        gradlePluginPortal()
+    }
+
+    dependencies {
+        // 声明插件依赖，显式告诉Gradle插件的全坐标
+        classpath("com.google.protobuf:com.google.protobuf.gradle.plugin:0.9.4") 
+    }
+}
+
+// 应用核心插件
+apply(plugin = "java")
+// 应用第三方插件
+apply(plugin = "com.google.protobuf")
+```
+
+- 新版本写法（推荐）
+
+```kotlin
+plugins {
+    id("java")
+    id("com.google.protobuf").version("0.9.4")
+}
+```
+
 然而，在处理自定义或非标准插件库以及库依赖时，buildscript可能是必要的
 
 ```kotlin
@@ -3213,7 +3244,7 @@ publishing {
     repositories {
         // 发布到本地maven仓库
         mavenLocal()
-        // 发布到指定maven仓库
+        // 发布到指定本地目录
         maven {
             url = uri("${layout.projectDirectory}/publish")
         }
@@ -3238,12 +3269,19 @@ publishing {
 pluginManagement {
     repositories {
         mavenLocal()
+        // 发布到build/publish的插件的仓库的写法
+        maven {
+            url = file("../plugin/build/publish").toURI()
+        }
+        gradlePluginPortal()
     }
 }
 
 // build
 plugins {
     id("java")
+    // 这时候就要指定版本了
+    id("com.handle.release") version "1.0.0"
 }
 ```
 
@@ -3396,5 +3434,36 @@ public abstract class ReleasePlugin implements Plugin<Project> {
                     .set(getFlowProviders().getBuildWorkResult().map(it -> it.getFailure().isPresent()));
         });
     }
+}
+```
+
+## 最佳实践
+
+使用 Kotlin DSL
+
+如果一个插件依赖另一个插件才能正常工作，要显式在Plugin.apply()方法的开始应用该插件
+
+```kotlin
+class MyPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        // If your plugin requires 'java', apply it so order doesn’t matter
+        project.pluginManager.apply("java")
+        // Now it's safe to configure Java things immediately
+        project.extensions.configure(JavaPluginExtension::class.java) {
+            toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+        }
+    }
+}
+```
+
+如果一个插件只需要与另一个插件集成，使用pluginManager.withPlugin() 或 plugins.configureEach {}对它的应用做出反应
+
+```kotlin
+// Configure behavior that depends on required-plugin using the plugin id (preferred)
+project.pluginManager.withPlugin("com.example.required-plugin") {  }
+
+// Configure behavior that depends on RequiredPlugin using the plugin class (if no id is available)
+project.plugins.configureEach { plugin ->
+    when (plugin) { is com.example.RequiredPlugin -> {  } }
 }
 ```
