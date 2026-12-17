@@ -52,8 +52,10 @@
 ```kotlin
 plugins {
     id("java")
-    id("org.springframework.boot") version ("4.2.0")
-    id("io.spring.dependency-management") version ("1.1.7")
+    // 负责打包和运行
+    id("org.springframework.boot") version "4.2.0"
+    // 负责版本控制，声明依赖时‌不用指定版本号
+    id("io.spring.dependency-management") version "1.1.7"
 }
 
 group = "com.handle"
@@ -76,7 +78,7 @@ dependencies {
 @RestController
 @SpringBootApplication
 public class Main {
-    @GetMapping("test")
+    @GetMapping("/")
     public String test() {
         return String.valueOf(System.currentTimeMillis());
     }

@@ -2798,12 +2798,21 @@ Gradle插件有三种来源：
     - 自己在构建中定义的插件，Gradle提供两种主要方式创建自定义插件
         - 二进制插件
            - 通常用java、kotlin、groovy编写，打包为jar，可以发布到指定仓库
-        - 预编译脚本插件
+        - 预编译脚本插件（约定插件）
             - 以.gradle(.kts)文件形式存在，在构建期间自动编译，适合捆绑简单的约定
 
 ### 创建插件
 
 #### 预编译脚本插件
+
+- 如果创建了Kotlin文件(xxx.kt)，则记得应用插件
+
+```kotlin
+plugins {
+    // 通过id应用的写法还没找出来
+    `kotlin-dsl`
+}
+```
 
 - 定义插件
 
@@ -3441,7 +3450,7 @@ public abstract class ReleasePlugin implements Plugin<Project> {
 
 使用 Kotlin DSL
 
-如果一个插件依赖另一个插件才能正常工作，要显式在Plugin.apply()方法的开始应用该插件
+- 如果一个插件依赖另一个插件才能正常工作，要显式在Plugin.apply()方法的开始应用该插件
 
 ```kotlin
 class MyPlugin : Plugin<Project> {
@@ -3456,7 +3465,7 @@ class MyPlugin : Plugin<Project> {
 }
 ```
 
-如果一个插件只需要与另一个插件集成，使用pluginManager.withPlugin() 或 plugins.configureEach {}对它的应用做出反应
+- 如果一个插件只需要与另一个插件集成，使用pluginManager.withPlugin() 或 plugins.configureEach {}对它的应用做出反应
 
 ```kotlin
 // Configure behavior that depends on required-plugin using the plugin id (preferred)
@@ -3467,3 +3476,123 @@ project.plugins.configureEach { plugin ->
     when (plugin) { is com.example.RequiredPlugin -> {  } }
 }
 ```
+
+- 在gradle.properties中设置构建标志而不是在命令行中设置
+
+```properties
+org.gradle.continue=true
+```
+
+### 不要在子项目中使用gradle.properties
+
+如果需要跨多个子项目应用属性，那么将配置提取到约定插件中
+
+- 例子，项目结构如下
+
+```text
+├── buildSrc
+│   └──  ⋮
+├── app
+│   ├── ⋮
+│   └── build.gradle.kts
+├── utilities
+│   ├── ⋮
+│   └── build.gradle.kts
+├── settings.gradle.kts
+└── gradle.properties
+```
+
+- 根项目settings.gradle.kts
+
+```kotlin
+rootProject.name = "gradle-properties-demo"
+include("app")
+include("utilities")
+```
+
+- gradle.properties
+
+```properties
+# This file is located in the root of the build
+propertyA=fixedValue
+propertyB=someValue
+```
+
+- buildSrc/build.gradle.kts
+
+```kotlin
+plugins {
+    // 通过id应用的写法还没找出来
+    `kotlin-dsl`
+}
+```
+
+- buildSrc/src/main/kotlin/ProjectProperties.kt
+
+```kotlin
+import org.gradle.api.provider.Property
+
+// 定义一个简单的extension类型来保存属性值
+interface ProjectProperties {
+    val propertyA: Property<String>
+    val propertyB: Property<String>
+}
+```
+
+- 创建插件：buildSrc/src/main/kotlin/project-properties.gradle.kts
+
+```kotlin
+// 创建约定插件
+// 插件id就是文件名：project-properties
+// 插件配置块名称是：myProperties
+extensions.create<ProjectProperties>("myProperties")
+
+// 注册一个任务
+tasks.register("printProperties") {
+    // 获取存放属性值的扩展类型实例
+    val myProperties = project.extensions.getByName("myProperties") as ProjectProperties
+    val projectName = project.name
+    doLast {
+        // 从扩展类型实例获取属性值
+        println("propertyA in ${projectName}: ${myProperties.propertyA.get()}")
+        println("propertyB in ${projectName}: ${myProperties.propertyB.get()}")
+    }
+}
+```
+
+- 应用该约定插件并配置属性：app/build.gradle.kts
+
+```kotlin
+plugins {
+    id("project-properties")
+}
+
+myProperties {
+    // 使用根项目gradle.properties的属性值
+    propertyA = providers.gradleProperty("propertyA")
+    propertyB = providers.gradleProperty("propertyB")
+}
+```
+
+- 应用该约定插件并配置属性：utilities/build.gradle.kts
+
+```kotlin
+plugins {
+    id("project-properties")
+}
+
+myProperties {
+    // 使用根项目gradle.properties的属性值
+    propertyA = providers.gradleProperty("propertyA")
+    // 当子项目之间的属性值不一样时，直接设置而不是从根项目gradle.properties中获取
+    propertyB = "otherValue"
+}
+```
+
+### 避免使用afterEvaluate
+
+避免使用`project.afterEvaluate {}`来配置任务，连接属性或响应插件应用
+
+而用惰性属性和pluginManager.withPlugin()替代
+
+pluginManager.withPlugin()在插件应用的时候调用
