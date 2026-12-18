@@ -144,7 +144,7 @@ spring-tools-for-eclipse = eclipse-jee + Spring Tools Suite 插件，
 
 社区版：<https://github.com/JetBrains/intellij-community>
 
-- 配置
+### 配置
 
 - File -> Settings
     - Editor
@@ -160,6 +160,14 @@ spring-tools-for-eclipse = eclipse-jee + Spring Tools Suite 插件，
             - Action
                 - 勾选`Reformat code`，如果使用了版本控制，建议在提交代码的时候再执行代码格式化
                 - 勾选`Optimize imports`
+
+### 插件
+
+- Spring Boot Assistant 配置文件代码补全
+
+- MybatisX mybatis文件跳转
+
+### IDEA快捷键
 
 |快捷键|功能|
 |:-|:-|

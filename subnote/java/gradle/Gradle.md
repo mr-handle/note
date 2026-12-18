@@ -347,7 +347,7 @@ pluginManagement {
 
 // 全局依赖仓库
 dependencyResolutionManagement {
-    // 这种写法目前还在孵化阶段，没孵化出来可能未来会移除
+    // 这种写法目前还在孵化阶段，但是官方推荐使用
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         maven {
@@ -487,6 +487,14 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(27)
     }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    // 设置编译编码
+    options.encoding = "UTF-8"
+    // -Xlint:unchecked 未检查/不安全操作警告
+    // -Xlint:deprecation 已废弃（Deprecated）API 警告
+    options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation"))
 }
 ```
 
@@ -1294,9 +1302,15 @@ Gradle会自动识别buildSrc目录
 
 如果buildSrc下有build.gradle(.kts)文件，Gradle会将buildSrc作为子项目自动包含到构建中
 
+buildSrc会自动应用java插件
+
 ### 使用build-logic
 
-复合构建，也称为包含构建，最适合在构建（不是子项目）之间共享逻辑或隔离对共享构建逻辑的访问
+Composite Build: 组合构建，也称为包含构建（included build）
+
+用来放置构建逻辑，包含自定义插件、约定插件和其它构建特定的自定义
+
+最适合在构建（不是子项目）之间共享逻辑或隔离对共享构建逻辑的访问
 
 - 在根项目包含以下子目录/文件
     - build-logic 称为build-logic的单独的Gradle构建
@@ -1321,7 +1335,7 @@ include("sub-project-1", "sub-project-2")
 includeBuild("build-logic")
 ```
 
-多项目构建中的任何子项目本身也可以是复合构建
+多项目构建中的任何子项目本身也可以是组合构建
 
 这允许团队独立开发和测试构建逻辑或组件，然后根据需要将它们包含在更大的构建中
 
@@ -3596,3 +3610,109 @@ myProperties {
 而用惰性属性和pluginManager.withPlugin()替代
 
 pluginManager.withPlugin()在插件应用的时候调用
+
+### 非任务类通过Logging.getLogger(MyClass.class)获取Logger
+
+非任务类通过Logging.getLogger(MyClass.class)获取Logger而不是通过project.logger 或 script.logger
+
+在任务类中，使用继承的Task.getLogger() 获取Logger
+
+### 不要在根项目放源文件
+
+根项目是Gradle中的一个特殊Project，作为构建的入口点
+
+它是配置一些全局应用于整个构建的设置和约定的地方，这些设置和约定不是通过Settings配置的
+
+根项目不应该用于源文件，它们应该位于一个单独的Gradle项目中
+
+从一开始就像这样设置你的构建也会使你在未来的构建中更容易添加新项目
+
+### 构建逻辑更推荐使用build-logic组合构建
+
+官方更推荐用组合构建而不是buildSrc来创建约定插件项目
+
+- 自定义插件例子
+
+```text
+├── build-logic
+│    ├── plugin
+│    │    ├── build.gradle.kts
+│    │    └── src
+│    │        └── main
+│    │            └── java
+│    │                └── org
+│    │                    └── example
+│    │                        ├── MyPlugin.java
+│    │                        └── MyTask.java
+│    └── settings.gradle.kts
+├── build.gradle.kts
+└── settings.gradle.kts
+```
+
+- 根项目settings.gradle.kts
+
+```kotlin
+includeBuild("build-logic")
+
+rootProject.name = "favor-composite-builds"
+```
+
+- build-logic/settings.gradle.kts
+
+```kotlin
+rootProject.name = "build-logic"
+
+include("plugin")
+```
+
+- build-logic/plugin/build.gradle.kts
+
+```kotlin
+plugins {
+    `java-gradle-plugin`
+}
+
+gradlePlugin {
+    plugins {
+        create("myPlugin") {
+            id = "org.example.myplugin"
+            implementationClass = "org.example.MyPlugin"
+        }
+    }
+}
+```
+
+### 避免无意中创建空项目
+
+```text
+├── settings.gradle.kts
+├── app/ 子项目1
+│   ├── build.gradle.kts
+│   └── src/
+└── subs/ 只是一个层级目录
+    └── web/ 只是一个层级目录
+        ├── my-web-module/ 子项目2
+            ├── src/
+            └── build.gradle.kts
+```
+
+- settings.gradle.kts
+
+```kotlin
+include(":app")
+// 错误写法
+// 导致创建:subs、:subs:web这两个空项目
+include(":subs:web:my-web-module") 
+
+// 正确写法
+include(":my-web-module")
+// Project.projectDir属性指定项目路径
+// 还能使用短名称执行任务，如:my-web-module:build（长名称gradle :subs:web:my-web-module:build）
+project(":my-web-module").projectDir = file("subs/web/my-web-module")
+```
+
+除了写法外，对于没必要的目录可以不用创建
+
+子项目直接扁平化挂到根项目下
+
+### 为公共构建逻辑使用约定插件
