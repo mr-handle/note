@@ -3716,3 +3716,148 @@ project(":my-web-module").projectDir = file("subs/web/my-web-module")
 子项目直接扁平化挂到根项目下
 
 ### 为公共构建逻辑使用约定插件
+
+### 在Settings文件中设置依赖仓库
+
+- 不要在build文件中设置依赖仓库
+
+```kotlin
+buildscript {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("java")
+}
+
+repositories {
+    mavenCentral()
+}
+```
+
+- 而应该在settings文件中设置
+
+```kotlin
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+// 虽然dependencyResolutionManagement.repositories API正在孵化，但是官方推荐首选使用它来声明仓库
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        mavenCentral()
+    }
+}
+```
+
+### 当指定了多个依赖仓库时，使用内容过滤
+
+- 不要这么做
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        google()
+    }
+}
+```
+
+- 要这么做
+
+```kotlin
+// 写法1，使用包含过滤
+dependencyResolutionManagement {
+    repositories {
+        google {
+            content {
+                // Use this repository for androidx and GMS dependencies
+                includeGroupByRegex("androidx.*")
+                includeGroup("com.google.gms")
+            }
+        }
+        // Specify the fallback repository last
+        mavenCentral()
+    }
+}
+
+// 写法2，使用排除过滤，通常比包含过滤更好
+dependencyResolutionManagement {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                google()
+            }
+            filter {
+                // Only use this repository, and use this repository only, for androidx and GMS dependencies
+                includeGroupByRegex("androidx.*")
+                includeGroup("com.google.gms")
+            }
+        }
+        // Specify the fallback repository last
+        mavenCentral()
+    }
+}
+```
+
+### 排除依赖的范围要越小越好
+
+避免使用configurations.all { …​ } 或 configurations.configureEach { …​ }全局排除
+
+将排除附加到特定的依赖项，而不是将它们应用到整个配置
+
+从组中排除单个模块，而不是排除整个组
+
+- 不要这么做
+
+```kotlin
+dependencies {
+    // 包含传递依赖 cglib:cglib 和 org.ow2.asm:asm-util
+    implementation("org.apache.commons:commons-pool2:2.12.1")
+    // 包含传递依赖 cglib:cglib 和 also javaassist:javassist
+    implementation("org.hibernate:hibernate-core:3.6.10.Final")
+    // ... other dependencies ...
+}
+
+configurations {
+    // 这样写会排除implementation作用域的所有group为cglib的依赖
+    "implementation" {
+        exclude(group = "cglib")
+    }
+
+    // 这样写会排除implementation作用域的所有org.ow2.asm:asm-util 依赖
+    "implementation" {
+        exclude(group = "org.ow2.asm", module = "asm-util")
+    }
+}
+
+// 这样写的影响范围更大，对于所有（包括插件）的javaassist:javassist依赖都会排除
+configurations.configureEach {
+    exclude(group = "javassist", module = "javassist") (4)
+}
+```
+
+- 应该这样做
+
+```kotlin
+dependencies {
+    implementation("org.apache.commons:commons-pool2:2.12.1") { 
+        // 只排除该依赖的传递依赖
+        exclude(group = "cglib", module = "cglib") 
+        exclude(group = "org.ow2.asm", module = "asm-util")
+
+    }
+    implementation("org.hibernate:hibernate-core:3.6.10.Final") {
+        // 只排除该依赖的传递依赖
+        exclude(group = "cglib", module = "cglib")
+        exclude(group = "javassist", module = "javassist")
+    }
+    // ... other dependencies ...
+}
+```
