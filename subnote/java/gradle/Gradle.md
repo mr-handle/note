@@ -3861,3 +3861,52 @@ dependencies {
     // ... other dependencies ...
 }
 ```
+
+### 不要在任务执行时访问Project实例
+
+### 使用UTF-8文件编码
+
+- gradle.properties
+
+```properties
+org.gradle.jvmargs=-Dfile.encoding=UTF-8
+```
+
+### 使用构建缓存
+
+构建缓存会保存任务执行结果
+
+- gradle.properties
+
+```properties
+org.gradle.caching=true
+```
+
+### 使用配置缓存
+
+配置缓存会保存配置阶段的结果
+
+如果下一次构建没有配置变更，Gradle会跳过配置并加载缓存的任务图，直接跳转到任务执行
+
+官方推荐使用构建缓存，由于许多现有的构建和插件尚未完全兼容,采用构建缓存可能涉及重构构建逻辑
+
+因此官方并没有默认启用构建缓存，需要手动启用
+
+- gradle.properties
+
+```properties
+org.gradle.configuration-cache=true
+```
+
+### 校验Gradle发行版的SHA-256码
+
+请始终在 gradle-wrapper.properties 文件中设置 distributionSha256Sum 属性,以验证下载的 Gradle 发行版的完整性
+
+官方SHA-256校验和记录可在Gradle发布页面找到
+
+- gradle-wrapper.properties
+
+```properties
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.6-bin.zip
+distributionSha256Sum=2b3f4...sha256-here...f4511
+```
