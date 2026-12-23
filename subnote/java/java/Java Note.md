@@ -924,6 +924,15 @@ try (BufferedWriter bufferedWriter = new BufferedWriter(new FileWriter(file, Sta
 } catch (IOException e) {
     throw new RuntimeException(e);
 }
+
+// 写字符流2
+try {
+    Files.writeString(file.toPath(), fileContent, StandardCharsets.UTF_8);
+    // 设置文件权限
+    Files.setPosixFilePermissions(file.toPath(), permissions);
+} catch (IOException e) {
+    throw new RuntimeException(e);
+}
 ```
 
 ### Java数据类型

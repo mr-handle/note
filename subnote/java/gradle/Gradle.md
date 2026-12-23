@@ -3090,6 +3090,7 @@ public void test() {
 
 ```kotlin
 // 在原来的构建脚本上添加
+// gradle init选择插件项目会自动生成这些代码
 // functionalTest 配置
 val functionalTestSourceSet = sourceSets.create("functionalTest") {}
 
@@ -3108,6 +3109,35 @@ gradlePlugin.testSourceSets.add(functionalTestSourceSet)
 
 tasks.check {
     dependsOn(functionalTest)
+}
+```
+
+- 在官方文档最佳实践-测试最佳实践中，如果插件定义和功能测试放在build-logic项目中，还有如下写法
+
+```kotlin
+// 定义新的测试套件
+val functionalTest = testing.suites.register("functionalTest", JvmTestSuite::class) { 
+    useJUnitJupiter()
+    dependencies {
+        implementation("commons-io:commons-io:2.16.1")
+        implementation(project())
+        // 添加TestKit依赖，包含了编写测试的GradleRunner类
+        implementation(gradleTestKit())
+    }
+}
+
+tasks.check {
+    dependsOn(functionalTest)
+}
+
+gradlePlugin {
+    plugins {
+        register("org.example.myplugin") {
+            implementationClass = "org.example.MyPlugin"
+        }
+    }
+    // 让java-gradle-plugin识别新的测试套件
+    testSourceSets(functionalTest.get().sources)
 }
 ```
 
@@ -3909,4 +3939,35 @@ org.gradle.configuration-cache=true
 ```properties
 distributionUrl=https\://services.gradle.org/distributions/gradle-8.6-bin.zip
 distributionSha256Sum=2b3f4...sha256-here...f4511
+```
+
+### 构建输出应该是可复现的
+
+```kotlin
+plugins {
+    `java-library`
+}
+
+// 对于使用了java、java-library、application插件的项目，应该声明java { toolchain { …​ } } 块
+java {
+    toolchain {
+        // Choose your project's required version
+        // 如果JAVA_HOME的版本不是该版本，Gradle会自动提供一个JDK
+        languageVersion = JavaLanguageVersion.of(27) 
+    }
+}
+
+// 影响 Jar, War, Ear, Zip, Tar
+tasks.withType<AbstractArchiveTask>().configureEach {
+    // Gradle 9+ 是默认，对于老版本应该手动这样设置
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+```
+
+### 安全构建发布工件
+
+```sh
+# --rerun-tasks 忽略任务的 UP-TO-DATE 检查，强制重新执行所有任务
+./gradlew clean publish --no-build-cache --no-configuration-cache --rerun-tasks
 ```
