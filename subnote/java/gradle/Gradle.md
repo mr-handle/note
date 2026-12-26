@@ -269,6 +269,9 @@ gradle --status
 # 停止gradle daemon运行
 gradle --stop
 
+# 设置gradle daemon空闲多久后退出，默认10800000 (3 hours)
+-Dorg.gradle.daemon.idletimeout=(number of milliseconds)
+
 # 对于接受值的选项，为了清晰起见，使用等号（=）
 # 启用verbose模式，打印更多任务执行的信息
 # 想要永久启用，添加org.gradle.console=verbose 到 gradle.properties文件
@@ -279,18 +282,114 @@ gradle compileJava --console=verbose
 gradle build --build-cache
 gradle build --no-build-cache
 
-# 显示任务列表
+# 显示当前项目任务列表
 # --all 包括默认隐藏的内部任务和生命周期任务
-gradlew tasks [--all]
+gradle tasks [--all]
+
+# 只列出当前项目属于指定group的任务
+gradle tasks --group="build setup"
+
+# 列出当前项目每个任务的来源（谁在哪注册的，如构建脚本或者插件）
+gradle tasks --provenance
+
+# 可以使用--types或--no-types显示或隐藏任务类型
+gradle tasks --types
+
+# 打印指定任务的详细信息
+gradle help --task 任务名
 
 # 打印一堆Extension信息
-./gradlew kotlinDslAccessorsReport
+gradle kotlinDslAccessorsReport
 
 # 打印指定任务的类型
-./gradlew help --task 任务名
+gradle help --task 任务名
+
+# 可以用 -x 或 --exclude-task 排除要执行的任务
+gradle dist --exclude-task test
+
+# 强制执行任务，可以使用gradle内置的任务选项 --rerun 或任务选项 --rerun-tasks
+# 它会忽略up-to-date检查，功能有点类似 gradle clean test，但没有删除构建输出结果
+gradle test --rerun-tasks
+
+# 任务失败也继续执行任务
+gradle test --continue
+
+# 列出当前项目的子项目
+gradle projects
+
+# 列出当前项目的依赖
+gradle dependencies
+
+# 列出当前项目的构建环境信息，如使用的jdk
+gradle buildEnvironment
+
+# 深入了解某个依赖项
+# --configuration 依赖项的配置，如：compileClasspath
+gradle dependencyInsight --dependency 依赖项 [--configuration compileClasspath]
+
+# 列出当前项目的properties信息
+gradle -q api:properties
+
+# 也可以查询指定的属性信息
+gradle -q api:properties --property allprojects
 ```
 
-- 其它命令
+### 日志选项
+
+#### 日志级别
+
+默认 lifecycle
+
+```sh
+# 通过属性设置
+-Dorg.gradle.logging.level=(quiet,warn,lifecycle,info,debug)
+
+# 通过选项设置
+-q, --quiet
+-w, --warn
+-i, --info
+-d, --debug
+```
+
+就算是debug级别也不会打印错误堆栈，可以通过添加`--stacktrace` 来指定打印错误堆栈
+
+#### 日志格式
+
+默认auto
+
+```sh
+# 通过属性设置
+-Dorg.gradle.console=(auto,plain,colored,rich,verbose)
+
+# 通过选项设置
+--console=(auto,plain,colored,rich,verbose)
+```
+
+#### 显示/隐藏警告
+
+默认 summary
+
+```sh
+# 通过属性设置
+-Dorg.gradle.warning.mode=(all,fail,none,summary)
+
+# 通过选项设置
+--warning-mode=(all,fail,none,summary)
+```
+
+### 环境选项
+
+`--project-cache-dir` 指定项目缓存路径，默认是根项目的`.gradle`目录
+
+`-D, --system-prop` 设置JVM的系统属性，如：-Dmyprop=myvalue
+
+`-P, --project-prop` 设置根项目的项目属性，如：-Pmyprop=myvalue
+
+`-Dorg.gradle.jvmargs` Gradle属性，设置JVM参数
+
+`-Dorg.gradle.java.home` Gradle属性，设置JDK家目录
+
+### 其它命令
 
 |命令|说明|
 |:-|:-|

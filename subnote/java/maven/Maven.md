@@ -663,6 +663,10 @@ mvn spring-boot:repackage
 
 为了确保构建的‌确定性‌和‌可重复性，从 Maven 3.5.0 开始，显式声明maven-compiler-plugin插件版本已成为最佳实践和强制规范
 
+由于spring-boot-dependencies已经有了maven-compiler-plugin版本声明
+
+如果项目使用了spring-boot-starter-parent或spring-boot-dependencies，则不用显式声明maven-compiler-plugin版本
+
 以下几个属性可以在properties中定义，并且建议在properties中定义（除了maven-compiler-plugin，可能别的maven插件也读取这些属性，这样可以全局生效）
 
 要注意项目pom中的properties定义的属性的优先级是低于profile中定义的properties的属性的
@@ -1449,15 +1453,20 @@ mvn -T 1C [其它选项参数]
 
 - 3.环境变量Path追加：`%MVND_HOME%\bin`
 
-- 4.修改`MVND_HOME\conf\mvnd.properties` 配置文件，设置maven的settings.xml文件位置为`MVND_HOME\mvn\conf\settings.xml`
+- 4.修改`MVND_HOME\conf\mvnd.properties` 配置文件
 
 ```sh
+# 空闲多久后退出Maven Daemon，默认3个小时
+mvnd.idleTimeout = 3 hours
+
 # 相当于maven的-T，如果不指定，默认为系统的CPU线程数-1
 # 个人觉得，在开发的时候至少预留三个线程比较好，一个给系统，一个给ide，一个给正在启动的java程序
 # 改完后，启动java程序就会生效，如打印：Using the SmartBuilder implementation with a thread count of 3
-mvnd.threads = 0.6C
+mvnd.threads = 0.8C
 
 # 指定maven的settings.xml文件位置
+# 如果是用默认的$HOME/.m2/settings.xml则不用设置
+# 否则指定为：$MVND_HOME/mvn/conf/settings.xml
 maven.settings=/path/to/settings.xml
 ```
 
