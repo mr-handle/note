@@ -1038,8 +1038,19 @@ yay (Yet Another Yogurt)是AUR助手之一，Yogurt：是一个早期的AUR助�
 - 2.`~/.bashrc`文件中设置环境变量
 
 ```sh
-export YAY_HOME=/path/to/yay_x86_64
+# 方法一，推荐
+# 由于yay目录下有个bash脚本文件，千万不要写成：export PATH="${YAY_HOME}:$PATH"，否则会覆盖/bin/bash，最终坏菜了
+export YAY_HOME=/path/to/yay
 export PATH=$PATH:${YAY_HOME}
+
+
+# 方法二
+# 定义别名，但which yay 找不到yay的所在
+alias yay="/home/handle/Applications/yay/yay"
+
+# 方法三
+# 将$HOME/.local/bin追加到PATH，然后在$HOME/.local/bin创建yay二进制文件的链接
+export PATH="$PATH:$HOME/.local/bin"
 ```
 
 - 3.测试yay是否安装成功

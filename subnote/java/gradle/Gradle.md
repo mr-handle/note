@@ -245,6 +245,15 @@ gradle命令要在含有build.gradle(.kts)的目录执行
 # 除了一些任务特定的选项参数要放在任务名之后，其它选项参数可以在任务名之前或者之后
 gradle [taskName1 taskName2...] [--option-name...]
 
+# 也可以用--作为gradle内置选项和任务名的分隔符
+gradle [--built-in-option-name...] -- 任务名 [--task-option-name...]
+
+# 作为gradle内置选项
+gradle mytask --profile
+
+# 作为mytask选项
+gradle -- mytask --profile=value
+
 # 启动项目
 gradle run
 
@@ -273,6 +282,12 @@ gradle build --no-build-cache
 # 显示任务列表
 # --all 包括默认隐藏的内部任务和生命周期任务
 gradlew tasks [--all]
+
+# 打印一堆Extension信息
+./gradlew kotlinDslAccessorsReport
+
+# 打印指定任务的类型
+./gradlew help --task 任务名
 ```
 
 - 其它命令
@@ -283,6 +298,29 @@ gradlew tasks [--all]
 |test|编译测试代码，生成测试报告|
 |build|构建项目，默认会执行classes、test，以及打包|
 |build -x test|跳过测试构建项目|
+
+### 在多项目构建中执行任务
+
+```sh
+# :也可以用于分隔子项目名和任务名
+# 在根项目执行时，下面两个命令是等效的
+gradle :subproject:taskName
+gradle subproject:taskName
+
+# 在根项目执行任务，会最终在每个子项目执行该任务
+# 但有一些任务，如 help 或 dependencies，只会在当前项目执行
+gradle test
+
+# 如果在任务名前加了冒号，则只在根项目执行该任务
+gradle :exampleTask --exampleOption=exampleValue
+
+# 在子项目里面执行某个任务，方法一，如果本地安装了gradle
+cd subproject
+gradle taskName
+
+# 在子项目里面执行某个任务，方法二，使用gradle wrapper的相对路径
+../gradlew taskName
+```
 
 ## settings.gradle.kts
 

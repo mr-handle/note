@@ -6,10 +6,40 @@
 
 - 2.环境变量Path追加：`%MAVEN_HOME%\bin`
 
-- 3.修改`MAVEN_HOME\conf\settings.xml` 配置文件
+- 3.创建配置文件`$HOME/.m2/settings.xml`，内容如下
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+
+    <mirrors>
+        <mirror>
+            <id>aliyun-maven</id>
+            <mirrorOf>*</mirrorOf>
+            <name>aliyun maven</name>
+            <url>https://maven.aliyun.com/repository/public</url>
+        </mirror>
+    </mirrors>
+</settings>
+```
+
+- 4.测试
+
+```sh
+mvn --version
+
+# 查看生效的配置，例如里面应该包含上面配置的maven镜像
+mvn help:effective-settings
+```
+
+- 5.以下是几个常见的元素标签和解释
   
 ```xml
 <!-- 1.设置本地仓库路径 -->
+<!-- 不建议修改，因为mvnd、idea等其它工具依赖这个位置的，一改全都要改 -->
 <localRepository>...\repository</localRepository>
   
 <mirrors>
@@ -20,6 +50,8 @@
         <name>aliyun maven</name>
         <url>https://maven.aliyun.com/repository/public</url>
     </mirror>
+
+    <!-- 这部分是新版本自带的，这里列出来只做解释 -->
     <mirror>
       <id>maven-default-http-blocker</id>
       <!-- 匹配所有外部的、且使用 HTTP 协议的仓库 -->
@@ -36,6 +68,7 @@
   
 <profiles>
     <!-- 3.设置默认jdk -->
+    <!-- 暂时留着供参考，不太建议设置默认java版本profile，因为每个项目都会指定自己的java版本和maven-compiler-plugin版本 -->
     <profile>
         <id>jdk-27</id>
         <activation>
