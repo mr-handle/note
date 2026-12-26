@@ -351,7 +351,37 @@ gradle -q api:properties --property allprojects
 -d, --debug
 ```
 
-就算是debug级别也不会打印错误堆栈，可以通过添加`--stacktrace` 来指定打印错误堆栈
+在构建错误时,不会将堆栈记录打印到控制台
+
+只有在出现内部例外情况时,才会打印堆栈
+
+就算是debug级别也不会打印错误堆栈，可以下面的写法来打印错误堆栈
+
+```sh
+# -s, --stacktrace 会截断错误堆栈
+org.gradle.logging.stacktrace=all
+
+# -S, --full-stacktrace 打印完整堆栈
+org.gradle.logging.stacktrace=full
+```
+
+#### 标准输出和Gradle的日志级别
+
+标准输出默认对应quiet日志级别
+
+```kotlin
+// 标准输出对应info日志级别，在评估阶段重定向
+logging.captureStandardOutput(LogLevel.INFO)
+println("A message which is logged at INFO level")
+
+tasks.register("logInfo") {
+    // 标准输出对应info日志级别，在执行阶段重定向
+    logging.captureStandardOutput(LogLevel.INFO)
+    doFirst {
+        println("A task message which is logged at INFO level")
+    }
+}
+```
 
 #### 日志格式
 
